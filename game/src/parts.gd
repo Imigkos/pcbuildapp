@@ -2,8 +2,8 @@ class_name Parts
 ## Every part you can choose, and the rules for what fits. Power, size and socket follow real parts.
 ## Prices, scores and loudness are our own estimates. The names live in data/names.json.
 
-const ROLES := ["cpu", "board", "ram", "cooler", "gpu", "psu", "case", "drive", "fan", "cables"]
-const TITLES := {"cpu": "Processor", "board": "Motherboard", "ram": "Memory", "cooler": "Cooler", "gpu": "Graphics card", "psu": "Power supply", "case": "Case", "drive": "SSD", "fan": "Case fans", "cables": "Cable colours"}
+const ROLES := ["cpu", "board", "ram", "cooler", "gpu", "psu", "case", "drive", "fan", "cables", "disk", "roof"]
+const TITLES := {"cpu": "Processor", "board": "Motherboard", "ram": "Memory", "cooler": "Cooler", "gpu": "Graphics card", "psu": "Power supply", "case": "Case", "drive": "SSD", "fan": "Case fans", "cables": "Cable colours", "disk": "Second drive", "roof": "Roof fans"}
 const SOCKETS := {"P": "sockP", "L": "sockL", "O": "sockO", "N": "sockN"}
 
 const LIST := {
@@ -147,8 +147,26 @@ const LIST := {
 		"cabP": {"price": 38, "tint": 0xd98fa6, "tint2": 0xf2e3e6, "note": "A sleeved set in pink and white"},
 		"cabV": {"price": 38, "tint": 0x4b2f7c, "tint2": 0x2fb7a6, "note": "A sleeved set in purple and green"},
 	},
+	"disk": { # an extra drive on its own two cables, or none
+		"none": {"kind": "none", "tb": 0, "mbs": 0, "price": 0, "note": "The SSD on the board is enough for most people"},
+		"diskA": {"kind": "ssd", "tb": 0.5, "mbs": 540, "price": 38, "note": "A cheap place for a few more games"},
+		"diskB": {"kind": "ssd", "tb": 1.0, "mbs": 550, "price": 62, "note": "Room for more games, a bit slower to load than the first drive"},
+		"diskC": {"kind": "ssd", "tb": 2.0, "mbs": 560, "price": 112, "note": "A lot of games, and it makes no sound"},
+		"diskD": {"kind": "ssd", "tb": 4.0, "mbs": 560, "price": 235, "note": "A whole library that loads quickly"},
+		"diskE": {"kind": "hdd", "tb": 2.0, "mbs": 210, "price": 62, "note": "For photos and films. Too slow for new games"},
+		"diskF": {"kind": "hdd", "tb": 4.0, "mbs": 190, "price": 92, "note": "The most room for your money. You can hear it work"},
+		"diskG": {"kind": "hdd", "tb": 8.0, "mbs": 230, "price": 165, "note": "For big collections and backups"},
+	},
+	"roof": { # like: which of the fans above they are, n: how many
+		"open": {"like": "", "n": 0, "price": 0, "note": "The front and back fans are enough for most PCs"},
+		"roofA": {"like": "fanV", "n": 1, "price": 5, "note": "One cheap fan to help the warm air out"},
+		"roofB": {"like": "fanB", "n": 2, "price": 13, "note": "Two plain black ones"},
+		"roofD": {"like": "fanD", "n": 2, "price": 26, "note": "Two in white, no lights"},
+		"roofG": {"like": "fanG", "n": 2, "price": 42, "note": "Two with a ring of light"},
+		"roofS": {"like": "fanS", "n": 2, "price": 43, "note": "Two that you won’t hear"},
+	},
 }
-const READY := {"cpu": "cpuB", "board": "boardB", "ram": "ram", "cooler": "tower", "gpu": "gpuC", "psu": "psuM", "case": "caseM", "drive": "drive", "fan": "fan", "cables": "cabK"}
+const READY := {"cpu": "cpuB", "board": "boardB", "ram": "ram", "cooler": "tower", "gpu": "gpuC", "psu": "psuM", "case": "caseM", "drive": "drive", "fan": "fan", "cables": "cabK", "disk": "none", "roof": "open"}
 
 static var pick := READY.duplicate()
 
@@ -171,6 +189,7 @@ static func cost(b: Dictionary) -> int: return price(b)
 static func score(b: Dictionary) -> int: return Perf.of(b).score
 static func fans_in(b: Dictionary) -> int: return LIST["case"][b["case"]].front + 1
 static func shape() -> String: return of("cooler").shape
+static func disk() -> String: return of("disk").kind ## none, ssd or hdd
 static func liquid() -> bool: return shape() == "liquid"
 
 static func of(role: String) -> Dictionary: return LIST[role][pick[role]]
@@ -198,6 +217,8 @@ static func spec(role: String, id: String) -> String:
 		"psu": return "%d W  ·  %s  ·  %s" % [q.w, q.eff, "loose cables" if q.modular else "fixed cables"]
 		"case": return "%s  ·  cards up to %d mm" % [" and ".join(PackedStringArray(q.forms)), q.gpu[0]]
 		"drive": return "%s  ·  reads %d MB/s" % [_room(q.tb), q.mbs]
+		"roof": return "Leave the roof open" if q.n == 0 else "%d × 120 mm  ·  %d dB" % [q.n, LIST.fan[q.like].db]
+		"disk": return "Leave it out" if id == "none" else "%s  ·  %s" % ["SATA SSD" if q.kind == "ssd" else "Hard drive", _room(q.tb)]
 		"fan": return "120 mm  ·  %d dB%s" % [q.db, "  ·  lights" if q.lit else ""]
 	return q.note
 
@@ -218,6 +239,8 @@ static func facts(role: String, id: String) -> Array:
 		"psu": return [["Power", "%d W" % q.w], ["Rating", "%s: %s" % [q.eff, {"Bronze": "about 85% reaches the PC", "Gold": "about 90% reaches the PC", "Platinum": "about 92% reaches the PC"}[q.eff]]], ["8-pin graphics plugs", str(q.pcie)], ["16-pin graphics plug", "yes" if q.hp else "no"], ["Cables", "you plug in the ones you need" if q.modular else "all fixed on"]]
 		"case": return [["Boards", " and ".join(PackedStringArray(q.forms))], ["Longest graphics card", "%d mm" % q.gpu[0]], ["Tallest cooler", "%d mm" % q.cooler], ["Radiator in the roof", "up to %d mm" % q.rad], ["Fans", "%d at the front, 1 at the back" % q.front]]
 		"drive": return [["Room", _room(q.tb)], ["Reads", "%d MB/s" % q.mbs], ["Kind", "M.2, straight on the board"]]
+		"roof": return [["Fans", str(q.n)]] + ([] if q.n == 0 else facts("fan", q.like)) + [["Goes with a radiator", "yes" if q.n == 0 else "no, it needs the same place"]]
+		"disk": return [] if id == "none" else [["Kind", "SATA SSD, 2.5 inch" if q.kind == "ssd" else "hard drive with spinning discs, 3.5 inch"], ["Room", _room(q.tb)], ["Reads", "%d MB/s" % q.mbs], ["Cables", "one for power, one for data"], ["Place", "behind the board" if q.kind == "ssd" else "under the power supply’s cover"]]
 		"fan": return [["Size", "120 mm"], ["Air", "%d CFM" % q.cfm], ["Loudness", "%d dB" % q.db], ["Lights", "yes" if q.lit else "no"]]
 	return []
 
@@ -232,6 +255,8 @@ static func bars(role: String, id: String) -> Array:
 		"psu": return [["Power", q.w / _most(role, "w"), "%d W" % q.w]]
 		"case": return [["Air", q.open, "open" if q.open > 0.9 else "good" if q.open > 0.75 else "a bit closed in"]]
 		"drive": return [["Speed", q.mbs / _most(role, "mbs"), "%d MB/s" % q.mbs], ["Room", q.tb / _most(role, "tb"), _room(q.tb)]]
+		"roof": return [] if q.n == 0 else [["Air", q.n * LIST.fan[q.like].air / 140.0, "%d CFM each" % LIST.fan[q.like].cfm], bars("fan", q.like)[1]]
+		"disk": return [] if id == "none" else [["Room", q.tb / _most(role, "tb"), _room(q.tb)], ["Speed", q.mbs / _most(role, "mbs"), "%d MB/s" % q.mbs]]
 		"fan": return [["Air", q.air / _most(role, "air"), "%d CFM" % q.cfm], ["Quiet", 1.0 - (q.noise - 1) / 10.0, "%d dB" % q.db]]
 	return []
 
@@ -249,6 +274,7 @@ static func check(b: Dictionary) -> Array:
 	if q.ram.ddr != q.board.ddr: out.append(["ram", true, "The board takes DDR%d and this is DDR%d. The notch sits in a different place, so it won’t go in." % [q.board.ddr, q.ram.ddr]])
 	if not q.board.form in q["case"].forms: out.append(["board", true, "The board is too big for this case."])
 	if q.cooler.get("rad", 0) > q["case"].rad: out.append(["cooler", true, "The radiator is %d mm long and the roof of this case takes %d mm." % [q.cooler.rad, q["case"].rad]])
+	if q.cooler.has("rad") and q.roof.n > 0: out.append(["roof", true, "The radiator hangs in the roof, so there is no room for more fans there."])
 	if q.cooler.mm > q["case"].cooler: out.append(["cooler", true, "The cooler is %d mm tall and the case has room for %d mm. The side panel wouldn’t close." % [q.cooler.mm, q["case"].cooler]])
 	if q.cooler.keep < q.cpu.peak: out.append(["cooler", false, "Under full load the processor makes up to %d W of heat and this cooler handles about %d W. It works, but it gets hot and slows down." % [q.cpu.peak, q.cooler.keep]])
 	if q.gpu.mm[0] > q["case"].gpu[0]: out.append(["gpu", true, "The card is %d mm long and the case has room for %d mm." % [q.gpu.mm[0], q["case"].gpu[0]]])
@@ -280,7 +306,7 @@ static func samples() -> Array:
 	var dry := 0; var turn := 0
 	while dry < 8: # each further build takes as many parts nobody has used yet as will go together
 		var b: Dictionary = out[turn % 8].duplicate(); var fresh := 0; turn += 1
-		for r in ["case", "board", "cpu", "ram", "gpu", "psu", "cooler", "drive", "fan", "cables"]:
+		for r in ["case", "board", "cpu", "ram", "gpu", "psu", "cooler", "drive", "fan", "cables", "disk", "roof"]:
 			for id in LIST[r]:
 				if used.has(id): continue
 				var t := b.duplicate(); t[r] = id

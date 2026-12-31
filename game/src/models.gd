@@ -20,6 +20,7 @@ const MISSING := Vector2(-3.0, 19.0) ## the standoff the player fits
 static var PSU_AT := Vector3(-20.75, -0.6, -1.5)
 const PLUG24 := Vector3(4.9, 26.5, -7.4)
 const PLUGCPU := Vector3(-14.6, 34.3, -7.4)
+const SATA := Vector3(5.95, 17.75, -8.34) ## the lower of the two drive ports at the board's edge
 const X0 := -21.0 ## back of the case
 static var X1 := 25.0 ## front of the case
 static var Y0 := -5.2 ## floor of the case
@@ -185,6 +186,11 @@ static func fan(how := {}, maker := "") -> Node3D:
 		for e in [-1, 1]:
 			var hn := Kit.node(m[3], _halo, false); hn.position.z = e * 1.42; hn.visible = false; hn.add_to_group("halo"); g.add_child(hn)
 	return g
+
+
+## Fans under the roof, which blow up and out.
+static func roof_fan() -> Node3D: var id: String = Parts.of("roof").like; name_of("fan"); return fan(Parts.LIST.fan[id], names[id][0])
+static func roof_at(i: int) -> Vector3: return Vector3(-12.6 + i * 12.4, 40.8, 2.2)
 
 
 ## The fan that comes with a cooler or its radiator.
@@ -392,6 +398,9 @@ static func _board() -> Node3D:
 	k.box(Mat.BLACK, 1.2, 5.4, 1.1, PLUG24.x, PLUG24.y, z + 0.55, 0.05).box(Mat.BLACK, 2.4, 1.2, 1.1, PLUGCPU.x, PLUGCPU.y, z + 0.55, 0.05)
 	for i in 24: k.box(Mat.HOLE, 0.32, 0.32, 0.04, PLUG24.x - 0.25 + (i % 2) * 0.5, PLUG24.y - 2.4 + (i >> 1) * 0.436, z + 1.1)
 	for i in 8: k.box(Mat.HOLE, 0.36, 0.36, 0.04, PLUGCPU.x - 0.78 + (i % 4) * 0.52, PLUGCPU.y - 0.25 + (i >> 2) * 0.5, z + 1.1)
+	# two SATA ports on top of each other, facing the front of the case
+	k.box(Mat.BLACK, 1.5, 1.7, 1.3, 5.15, SATA.y, z + 0.65, 0.05)
+	for e in 2: k.box(Mat.HOLE, 0.04, 1.3, 0.34, 5.9, SATA.y, z + 0.36 + e * 0.6).box(Mat.TIN, 0.05, 0.95, 0.07, 5.91, SATA.y, z + 0.34 + e * 0.6)
 	# rear port cover and ports, which poke out of the back of the case
 	k.box(Mat.STEEL, 0.1, 12.6, 3.4, -20.75, 27.8, z + 1.75)
 	if bare: # the sockets stand open on a cheap board
@@ -650,6 +659,10 @@ static func _pc_case() -> Node3D:
 	k.add(Mat.SHELL, Kit.plate(Kit.rounded(L - X0 - 0.3, 22.3, 0.15, 2), slots, 0.3, 0.05), at((L + X0 + 0.4) / 2, SHROUD - 0.3, 1.2, -PI / 2, 0, 0))
 	k.add(Mat.RUBBER, Kit.plate(Kit.rounded(4.1, 2.0, 0.6, 4), [Kit.rounded(3.3, 1.2, 0.35, 4)], 0.18, 0.06), at(9.4, SHROUD - 0.04, 6.55, -PI / 2, 0, 0))
 	k.box(Mat.HOLE, L - X0 - 1, 0.1, 21.5, (L + X0) / 2, SHROUD - 1.6, 1.2)
+	if Parts.disk() == "hdd": # a cage for one hard drive, open at the back
+		var q := disk_at()
+		for e in [-1, 1]: k.box(Mat.INNER, 15.2, 0.14, 10.8, q.x, q.y + e * 1.62, q.z, 0.04)
+		k.box(Mat.INNER, 15.2, 3.3, 0.14, q.x, q.y, q.z + 5.45)
 	# ports on the roof, feet
 	k.box(Mat.BLACK, 1.5, 0.1, 0.62, X1 - 2.4, Y1 + 0.0, 4.6, 0.03).box(Mat.TIN, 1.1, 0.12, 0.16, X1 - 2.4, Y1 + 0.01, 4.6).box(Mat.BLACK, 1.5, 0.1, 0.62, X1 - 2.4, Y1, 2.8, 0.03).box(Mat.TIN, 1.1, 0.12, 0.16, X1 - 2.4, Y1 + 0.01, 2.8).box(Mat.BLACK, 1.0, 0.1, 0.44, X1 - 2.4, Y1, 1.2, 0.03)
 	for x in [-17.0, X1 - 4]:
@@ -816,6 +829,38 @@ static func ssd() -> Node3D:
 	return g
 
 
+## The second drive. Its origin is its middle; a SATA SSD hangs flat behind the board, a hard drive lies in the cage.
+static func disk_at() -> Vector3: return Vector3(-12, 19.5, -10.72) if Parts.disk() != "hdd" else Vector3(9.0, Y0 + 3.0, -3.4)
+static func disk() -> Node3D:
+	var k := Kit.new(); var g: Node3D; var kind := Parts.disk(); var word := name_of("disk"); var sheet := Kit.mat(0xe9e6dc, 0.6)
+	if kind != "hdd": # on its little sled
+		k.box(Mat.DARK, 12.4, 7.6, 0.14, -0.6, 0, 0.42, 0.05).box(Mat.DARK, 1.2, 2.2, 0.14, -6.3, 0, 0.42, 0.05)
+		for e in [-1, 1]: k.box(Mat.DARK, 10.4, 0.14, 0.5, 0, e * 3.72, 0.2, 0.04)
+		if kind == "none":
+			for e in [-1, 1]:
+				for x in [-3.6, 3.6]: k.cyl(Mat.HOLE, 0.22, 0.02, x, e * 2.6, 0.34, "z", 14)
+			return k.done()
+		k.box(Kit.mat(0x23282c, 0.4, 0.6, Kit.BRUSHED), 10.0, 6.98, 0.68, 0, 0, 0, 0.12).box(sheet, 6.6, 4.4, 0.02, -0.4, 0, -0.35).box(Mat.CORAL, 6.6, 0.5, 0.022, -0.4, -1.95, -0.352)
+		for q in [[1.75, 1.3], [-0.75, 2.4]]: k.box(Mat.BLACK, 0.1, q[1], 0.42, 4.98, q[0], 0).box(Mat.GOLD, 0.06, q[1] - 0.25, 0.06, 5.02, q[0], 0.02)
+		g = k.done()
+		for i in 2: g.add_child(text(word[i], 0.62 if i == 0 else 0.9, Color(0.13, 0.15, 0.16), at(-0.4, 1.1 - i * 1.4, -0.365, 0, PI, 0)))
+		return g
+	k.box(Mat.ALU, 14.7, 1.9, 10.16, 0, -0.3, 0, 0.14).box(Mat.TIN, 14.3, 0.7, 9.8, 0, 0.95, 0, 0.12).box(sheet, 9.6, 0.02, 7.4, 0.6, 1.31, 0).box(Mat.CORAL, 9.6, 0.022, 0.7, 0.6, 1.312, 3.3)
+	k.box(Mat.DARK, 14.9, 2.5, 0.5, 0, 0, -5.15, 0.12).box(Mat.CORAL, 2.6, 1.0, 0.3, 5.4, 0, -5.45, 0.1) # the sled's grip
+	for q in [[-2.4, 1.3], [0.1, 2.4]]: k.box(Mat.BLACK, 0.1, 0.42, q[1], -7.36, -0.5, q[0]).box(Mat.GOLD, 0.06, 0.06, q[1] - 0.25, -7.4, -0.48, q[0])
+	g = k.done(); g.add_child(text(" ".join(PackedStringArray(word)), 0.85, Color(0.9, 0.92, 0.92), at(-1.6, 0, -5.42, 0, PI, 0)))
+	for i in 2: g.add_child(text(word[i], 1.0, Color(0.13, 0.15, 0.16), at(0.6, 1.33, 0.4 - i * 1.7, -PI / 2, PI, 0)))
+	return g
+
+## Where its two plugs go: [data, power], each with the plug's own axes.
+static func disk_plugs() -> Array:
+	var q := disk_at()
+	if Parts.disk() == "hdd":
+		var b := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)); return [Transform3D(b, q + Vector3(-7.42, -0.5, -2.4)), Transform3D(b, q + Vector3(-7.42, -0.5, 0.1))]
+	return [Transform3D(EDGE, q + Vector3(5.04, 1.75, 0)), Transform3D(EDGE, q + Vector3(5.04, -0.75, 0))]
+const EDGE := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)) ## a plug that points towards the back of the case
+
+
 ## The drive's heatsink. Its origin is the middle of its underside.
 static func ssd_cover() -> Node3D:
 	var k := Kit.new(); k.box({"white": Kit.mat(0xe6e4de, 0.46, 0.1, Kit.BRUSHED), "black": Kit.mat(0x1d2023, 0.36, 0.7, Kit.BRUSHED), "silver": Mat.ALU}.get(Parts.of("board").look, Mat.ANOD), 10.6, 2.6, 0.5, 0, 0, 0.35, 0.14)
@@ -943,6 +988,11 @@ static func plug_of(kind: String) -> Node3D:
 		"panel":
 			k.box(body, 0.58, 0.26, 1.3, 0, 0, 0.65, 0.04)
 			for e in [-1, 1]: k.box(Mat.HOLE, 0.13, 0.13, 0.03, e * 0.135, 0, -0.01)
+		"sata":
+			k.box(body, 1.45, 0.5, 1.5, 0, 0, 0.75, 0.06).box(Mat.TIN, 0.5, 0.05, 1.1, 0, 0.27, 0.6, 0.02).box(Mat.HOLE, 1.1, 0.2, 0.03, 0, 0, -0.01)
+		"satapower":
+			k.box(body, 2.6, 0.55, 1.3, 0, 0, 0.65, 0.06).box(Mat.HOLE, 2.2, 0.22, 0.03, 0, 0, -0.01)
+			for e in [-1, 1]: k.box(Mat.CORAL, 0.3, 0.1, 0.8, e * 0.9, 0.3, 0.6, 0.03)
 		"audio":
 			k.box(body, 1.45, 0.62, 1.2, 0, 0, 0.6, 0.05); label = "AUDIO"
 		"usb":

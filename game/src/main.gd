@@ -362,9 +362,10 @@ func lay_solids(card: bool) -> void:
 		AABB(Vector3(Models.X1 - 3.6, -10, -20), Vector3(10, 60, 40)), {"tower": AABB(Vector3(-12.6, 20.3, -9), Vector3(9.9, 12.6, 17)), "twin": AABB(Vector3(-17.4, 20.3, -4), Vector3(16.6, 12.6, 13)), "low": AABB(Vector3(-14.2, 21.8, -8), Vector3(10.4, 9.6, 6.5)), "liquid": AABB(Vector3(-12.8, 22.8, -8), Vector3(7.6, 7.6, 5.4))}[Parts.shape()], AABB(Vector3(-1.1, 19.4, -9), Vector3(3.5, 14.4, 5.0)),
 	]
 	if card: list.append(AABB(Models.GPU_AT + Vector3(-2, -Models.GPU_DEEP - 0.3, 0), Vector3(Models.GPU_LEN + 2.4, Models.GPU_DEEP + 0.9, 13.2)))
+	for i in Parts.of("roof").n: list.append(AABB(Models.roof_at(i) - Vector3(6, 1.4, 6), Vector3(12, 4, 12)))
 	if Parts.liquid(): list.append(AABB(Models.rad_at() + Vector3(-Models.rad_len() / 2, -3.9, -6), Vector3(Models.rad_len(), 5.2, 12)))
 	for k in build.c:
-		if not k in ["cpufan", "pump", "screen", "mains"]: build.c[k].solids = list
+		if not k in ["cpufan", "pump", "screen", "mains", "diskpower", "diskdata"]: build.c[k].solids = list
 
 var _fade: Tween
 func _power_now(v: float) -> void:
@@ -532,6 +533,7 @@ func _process(dt: float) -> void:
 		angle = fposmod(angle + dt * power * 26.0, TAU)
 		for s in spins:
 			if not s.get_meta("off", false): s.rotation.z = angle
+	if build.p.has("disk"): build.behind(cam.position.z < 12.0)
 	if build.p.backcables.visible or cam.position.z < 0: # what lies behind the tray is only drawn when you can see behind it
 		for id in ["backcables", "tie0", "tie1", "tie2"]: (build.p[id] as MeshInstance3D).layers = 3 if cam.position.z < 12.0 else 2
 	sfx.hum(power * (0.4 + 0.6 * rush))

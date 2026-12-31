@@ -58,4 +58,8 @@ static func _fans(pick: Dictionary, made: Dictionary, broken: Dictionary) -> Arr
 	if broken.get("fan") == "worn": dead += 1
 	var good := maxf(n - dead - back * 1.4, 0.0) * float(f.get("air", 50.0)) / 50.0; var turning := []
 	for i in maxi(n - dead, 0): turning.append(f.get("noise", 4.0))
+	var roof: Dictionary = Parts.LIST["roof"].get(pick.get("roof", ""), {}) # they only help warm air out, so they do a bit less
+	if roof.get("n", 0) > 0:
+		var up: Dictionary = Parts.LIST["fan"][roof.like]; good += roof.n * 0.6 * up.air / 50.0
+		for i in roof.n: turning.append(up.noise)
 	return [clampf(0.35 + good * 0.2 * float(box.get("open", 1.0)), 0.35, 1.7), turning]

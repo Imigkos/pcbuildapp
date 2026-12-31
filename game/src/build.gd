@@ -124,7 +124,8 @@ func setup(game: Node3D) -> void:
 	var ms := screws("ms", nine, Vector3(0, 0, 1), rig)
 	loose("psu", M.psu(), pc)
 	var pscrew := screws("ps", [Vector3(-21.05, M.PSU_AT.y + 3.6, -8.2), Vector3(-21.05, M.PSU_AT.y - 3.6, 5.2), Vector3(-21.05, M.PSU_AT.y + 3.6, 5.2), Vector3(-21.05, M.PSU_AT.y - 3.6, -8.2)], Vector3(-1, 0, 0), pc)
-	for i in 3:
+	var disk := Parts.disk(); var leads := 3 if disk == "none" else 4
+	for i in leads:
 		var k := Kit.new(); k.box(Mat.DARK, 1.0, 1.05, 2.5, 0.5, 0, 0, 0.08).box(Mat.CORAL, 0.1, 1.08, 2.52, 0.7, 0, 0)
 		for w in 4: k.add(Mat.RUBBER, Kit.tube([Vector3(1.0, 0, -0.9 + w * 0.6), Vector3(2.0, -0.1, -0.9 + w * 0.55), Vector3(2.9, -0.4, -1.4 + w * 0.4), Vector3(3.6, -0.6, -2.2 + w * 0.3)], 0.24, 8))
 		loose("mod%d" % i, k.done(), pc)
@@ -145,6 +146,8 @@ func setup(game: Node3D) -> void:
 	cable("audio", "audio", pc, Vector3(-14.6, M.SHROUD - 0.1, -8.25), rise, [4, 1, 0.075, 0.17, Color("15181a"), Color("3a4247"), false])
 	for i in lines: c["fan%d" % i].slack = 9.0 if i == 0 else 6.0; c["fan%d" % i].straight = 0.5; c["fan%d" % i].tail = 1.3
 	for q in ["rear", "panel", "usb", "audio"]: c[q].slack = {"rear": 3.4, "panel": 6.0, "usb": 9.0, "audio": 6.0}[q]; c[q].straight = 0.5; c[q].tail = 1.3
+	if disk != "none": _disk(pc, flat)
+	if Parts.of("roof").n > 0: _roof_parts(pc, flat)
 	loose("covers", Node3D.new(), pc); p.covers.visible = true; var cvs := []; var wide: int = Parts.of("gpu").slots; var words := ["", "", "two", "three"][wide] as String
 	for i in wide:
 		var y := 17.6 - i * 2.03; var q := M.slot_cover_shape().done(); q.position = Vector3(M.X0, y, 0); p.covers.add_child(q); cvs.append(Vector3(M.X0 + 0.5, y, 5.1))
@@ -265,15 +268,29 @@ func setup(game: Node3D) -> void:
 	var psu_view := view(Vector3(-4.5, M.PSU_AT.y + 1.6, -6), PI - 0.95, 0.24, 46); var my := M.PSU_AT.y + 1.7; var loose_ones: bool = Parts.of("psu").modular
 	var psu_acts := [place("psu", "You’re looking from behind now. The power supply goes in the bottom, with its fan facing down.", move(M.PSU_AT.x, M.PSU_AT.y, M.PSU_AT.z), Vector3(0, 0, -20), {"by_middle": true, "apart": 0.75, "heavy": 0.1, "clip": "thunk", "aside": Vector2(0.10, 0.47)})]
 	if loose_ones:
-		for i in 3: psu_acts.append(_fill(place("mod%d" % i, ["This one is modular. Plug in the main power cable.", "Then the processor’s cable.", "And the graphics card’s cable."][i], move(-5.75, my, -6.1 + i * 3.0), Vector3(5, 0, 0), {"aside": Vector2(0.36, 0.55)}), {"view": psu_view}, {}))
+		for i in leads: psu_acts.append(_fill(place("mod%d" % i, ["This one is modular. Plug in the main power cable.", "Then the processor’s cable.", "And the graphics card’s cable.", "The last one is for the second drive."][i], move(-5.75, my, -6.1 + i * 3.0), Vector3(5, 0, 0), {"aside": Vector2(0.36, 0.55)}), {"view": psu_view}, {}))
 	else: psu_acts[0].on_done = func():
-		for i in 3: p["mod%d" % i].visible = true; p["mod%d" % i].transform = move(-5.75, my, -6.1 + i * 3.0)
+		for i in leads: p["mod%d" % i].visible = true; p["mod%d" % i].transform = move(-5.75, my, -6.1 + i * 3.0)
 	psu_acts.append(_fill(turn(pscrew, "Fasten it with four screws from the back.", {}), {"view": view(Vector3(-21, M.PSU_AT.y + 2.6, -1), -1.35, 0.1, 62)}, {}))
 	var after_psu: Callable = psu_acts[-2].on_done
 	psu_acts[-2].on_done = func():
 		if after_psu.is_valid(): after_psu.call()
 		p.backcables.visible = true
+	var plugs := M.disk_plugs(); var d_at := M.disk_at(); var from_behind := view(d_at + Vector3(2, 0, -2), PI - 0.3, 0.14, 74)
+	if disk == "ssd": st.call("Fit the second drive", "This kind hangs flat behind the board, out of the way.", from_behind, [
+		place("disk", "You’re looking from behind. Hang the drive on the tray, with its plugs towards the front of the case.", move(d_at.x, d_at.y, d_at.z), Vector3(0, 0, -14), {"by_middle": true, "heavy": 0.0, "clip": "tick", "aside": Vector2(0.4, 0.6)}),
+		turn(p.disk.get_meta("screws"), "Fasten its sled. Hold a finger on the thumbscrew.", {"fingers": true})])
+	elif disk == "hdd": st.call("Fit the second drive", "Its discs spin inside, so never drop it, and don’t move the PC while it runs.", from_behind, [
+		place("disk", "You’re looking from behind. Slide the drive into the cage until it clicks, with its plugs towards the power supply.", move(d_at.x, d_at.y, d_at.z), Vector3(0, 0, -17), {"by_middle": true, "heavy": 0.2, "clip": "thunk", "aside": Vector2(0.5, 0.40)})])
 	st.call("Mount the power supply", "Only use the cables that came with this power supply. Others may fit and still destroy parts." if loose_ones else "On this one all cables are fixed on. Any you don’t need stay tucked away in the bottom.", view(Vector3(-2, M.PSU_AT.y + 7.6, -10), PI - 0.35, 0.16, 92), psu_acts)
+	if disk != "none":
+		var close_by := view(plugs[1].origin + plugs[1].basis.z * 2.0, PI - (0.25 if disk == "ssd" else -0.55), 0.2, 50 if disk == "ssd" else 32)
+		var low_hand := Vector2(0.3, 0.62) if disk == "ssd" else Vector2(0.60, 0.42)
+		st.call("Connect the second drive", "Some boards switch a SATA port off while an M.2 slot is in use. The manual says which one.", close_by, [
+			plug("diskpower", "Drives like this need two cables. The wide plug brings the power. Its end has an L shape, so it only goes in one way.", plugs[1], {"aside": low_hand, "heavy": 0.2}),
+			plug("diskdata", "The narrow one carries the data.", plugs[0], {"aside": low_hand, "heavy": 0.2}),
+			_fill(plug("disksata", "Its other end goes into a SATA port, at the board’s edge.", Transform3D(M.EDGE, M.SATA), {"aside": Vector2(0.70, 0.62), "heavy": 0.2}), {"view": view(Vector3(6.0, 16.6, -7), 0.2, 0.3, 36)}, {})])
+		for a in steps[-1].acts: a.set_meta("firm", true)
 	st.call("Fit the back fan", "Look for the small arrow on the fan’s frame. It shows which way the air goes.", view(Vector3(-6, 25, 2), 0.42, 0.10, 92), [
 		place("rearfan", "This one goes at the back and has to blow the warm air out. Tap the fan to turn it, then drag it to the opening.", move(-19.2, 29.4, 1.8, turned), Vector3(1.0, 0, 17), _with(fan_more, {"turns": 1})),
 		_fill(turn(fs, "Fasten it with its four screws.", {"speed": 1.8}), {"view": view(Vector3(-21, 28, 1), -1.3, 0.1, 66)}, {})])
@@ -299,6 +316,7 @@ func setup(game: Node3D) -> void:
 		_fill(plug("usb", "The front USB plug is wide and blue. It goes on the right edge.", _to(H["USB3"], 0.36), {"aside": Vector2(0.78, 0.60), "heavy": 0.5}), {"view": view(Vector3(5.5, 19.5, -6), 0.28, 0.2, 44)}, {})])
 	var close := func(cam_at: Vector3, d: float): return view(cam_at, 0.34, 0.2, d)
 	steps.append_array(late)
+	if Parts.of("roof").n > 0: _roof_fans(st)
 	st.call("Clear the card’s slots", "Take off only the covers you need. The others keep dust out.", view(Vector3(-15, 16, 0), 0.62, 0.16, 62), [
 		turn(vs, "The card is %s slots thick. Undo the top %s screws." % [words, words], {"loosen": true}),
 		take("covers", "Pull the %s covers out." % words, Vector3(0, 0, 12))])
@@ -337,6 +355,52 @@ func _hoses(parent: Node3D) -> void:
 		var h := Cable.new(); parent.add_child(h); h.setup(1, 1, 0.56, 0.1, Color("1a1e20"), Color("1a1e20"), false); h.visible = false
 		h.src = q[0]; h.src_dir = Vector3(0, -1, 0); h.side0 = Vector3(0, 0, 1); h.tail = 0.6; h.straight = 1.2; h.slack = 5.0; h.thick = 0.56; h.set_meta("end", q[1]); hoses.append(h)
 		h.solids = [AABB(Vector3(-40, -40, -40), Vector3(100, 100, 40 + z(0.3))), AABB(Vector3(-1.1, 19.4, -9), Vector3(3.5, 14.4, 5.0)), AABB(M.rad_at() + Vector3(-M.rad_len() / 2, -3.9, -6), Vector3(M.rad_len() - 2.2, 5.2, 12))] as Array[AABB]
+
+## Fans under the roof. The pair shares one cable.
+func _roof_parts(pc: Node3D, flat: Array) -> void:
+	var n: int = Parts.of("roof").n; var tops := []; var rest := Kit.new(); var one := M.screw() as MeshInstance3D
+	for i in n:
+		loose("rf%d" % i, M.roof_fan(), pc); g.spins.append(p["rf%d" % i].get_node("Spin")); var at := M.roof_at(i)
+		for a in [[-1, 1], [1, -1], [1, 1], [-1, -1]]:
+			var q := Vector3(at.x + a[0] * 5.25, M.Y1 + 0.02, at.z + a[1] * 5.25)
+			if i == 0: tops.append(q)
+			else: rest.add_mesh(one.mesh, Transform3D(Basis.looking_at(Vector3(0, -1, 0), Vector3(0, 0, 1)), q))
+	one.free()
+	kept["rs"] = screws("rs", tops, Vector3(0, 1, 0), pc, 0.4); loose("rrest", rest.done() if n > 1 else Node3D.new(), pc)
+	cable("roof", "fan", pc, M.roof_at(0) + Vector3(3.6, -0.6, -6.0), Vector3(0, -0.5, -0.9).normalized(), flat); c.roof.slack = 4.0; c.roof.straight = 0.5; c.roof.tail = 1.3
+
+func _roof_fans(st: Callable) -> void:
+	var up := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)); var n: int = Parts.of("roof").n; var acts := []; var at := M.roof_at(0)
+	for i in n:
+		var q := M.roof_at(i)
+		acts.append(place("rf%d" % i, "Warm air rises, so a roof fan blows up and out. Tap it to turn it, then drag it under the roof." if i == 0 else "And the one next to it.", move(q.x, q.y, q.z, up), Vector3(0, -2.5, 17), {"by_middle": true, "turn_by": PI, "turn_axis": Vector3(0, 1, 0), "full_turn": 2, "turns": 1 - i, "refuse": "Look at the arrow: like this it would blow the warm air back down. Tap the fan to turn it over." if i == 0 else "", "heavy": 0.0, "clip": "tick", "aside": Vector2(0.5, 0.52)}))
+	acts.append(_fill(turn(kept["rs"], "Fasten it from above with four screws.", {"speed": 1.8}), {"view": view(Vector3(at.x, 42, at.z), 0.25, 0.85, 80)}, {}))
+	if n > 1: acts.append(_fill(show("The other one gets its four screws in the same way.", 1.4, func(t): p.rrest.visible = t > 0.4), {"view": view(Vector3(-6, 42, at.z), 0.25, 0.85, 92)}, {}))
+	acts.append(_fill(plug("roof", ("The two share one plug. " if n > 1 else "") + "AIO_PUMP is free with an air cooler, and a fan runs there too, usually at full speed.", _to(M.heads()["AIO_PUMP"], 0.25), {"aside": Vector2(0.24, 0.36), "heavy": 0.2}), {"view": view(Vector3(-9.6, 34.6, -6), 0.06, 0.05, 44)}, {})); acts[-1].set_meta("firm", true)
+	st.call("Fit the roof fans", "Plug in everything along the board’s top edge first. It’s hard to reach once they hang there.", view(Vector3(1, 30, 2), 0.40, 0.04, 112), acts)
+
+## The second drive with its power cable and the two ends of its data cable.
+func _disk(pc: Node3D, flat: Array) -> void:
+	var at := M.disk_at(); var ends := M.disk_plugs(); var ssd := Parts.disk() == "ssd"; var red := [1, 1, 0.2, 0.1, Color("a52a22"), Color("a52a22"), false]
+	loose("disk", M.disk(), pc)
+	if ssd: p.disk.set_meta("screws", screws("dk", [at + Vector3(-6.3, 0, 0.3)], Vector3(0, 0, -1), pc, 0.4, true))
+	cable("diskpower", "satapower", pc, Vector3(-3.0, M.PSU_AT.y + 1.4, -10.9), Vector3(0, 1, 0) if ssd else Vector3(0, 0, 1), [5, 1, 0.08, 0.2] + flat.slice(4))
+	cable("diskdata", "sata", pc, Vector3(9.4, 13.4, -11.1), Vector3(-1, 0, 0) if ssd else Vector3(0, -1, 0), red)
+	cable("disksata", "sata", pc, Vector3(9.2, 13.4, -9.9), Vector3(0, 0, 1), red)
+	var body := AABB(at - Vector3(5, 3.5, 0.35), Vector3(10, 7, 0.7)) if ssd else AABB(at - Vector3(7.35, 1.35, 5.4), Vector3(14.7, 2.7, 10.8))
+	for q in ["diskpower", "diskdata"]:
+		c[q].side0 = ends[0].basis.x; c[q].slack = 4.0; c[q].straight = 0.5; c[q].tail = 1.4
+		c[q].solids = [body, AABB(Vector3(-40, M.SHROUD, -10.3), Vector3(100, 60, 40)), AABB(Vector3(-40, -40, -30), Vector3(100, 100, 17.6)), AABB(Vector3(-40, -40, -20), Vector3(100, 40 + M.Y0 + 0.6, 60))] as Array[AABB]
+	c.disksata.side0 = Vector3(0, 1, 0); c.disksata.slack = 5.0; c.disksata.straight = 0.5; c.disksata.tail = 1.5
+
+## What lies behind the tray is only drawn when you can see behind it.
+func behind(seen: bool) -> void:
+	if p.disk.get_meta("seen", true) == seen: return
+	p.disk.set_meta("seen", seen)
+	for o: Node3D in [p.disk, p.plug_diskpower, p.plug_diskdata, c.diskpower, c.diskdata]:
+		for q in o.find_children("*", "GeometryInstance3D", true, false) + ([o] if o is GeometryInstance3D else []):
+			if not q.has_meta("layers"): q.set_meta("layers", q.layers)
+			q.layers = q.get_meta("layers") if seen else 0
 
 func follow() -> void:
 	if hoses.is_empty(): return

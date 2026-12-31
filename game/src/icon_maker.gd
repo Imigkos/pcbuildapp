@@ -3,7 +3,7 @@ extends Node
 
 ## Where the camera stands for each kind of part, and which way is up.
 const FROM := {"cpu": [Vector3(0.3, -0.55, 1.0), Vector3.UP], "board": [Vector3(-0.35, 0.2, 1.0), Vector3.UP], "ram": [Vector3(1.0, 0.45, 0.42), Vector3.BACK], "cooler": [Vector3(1.0, -0.75, 0.5), Vector3.BACK],
-	"gpu": [Vector3(0.3, -1.0, 0.62), Vector3.BACK], "psu": [Vector3(-0.62, 0.45, 1.0), Vector3.UP], "case": [Vector3(0.72, 0.28, 1.0), Vector3.UP], "drive": [Vector3(0.12, -0.75, 1.0), Vector3.UP], "fan": [Vector3(0.42, 0.22, -1.0), Vector3.UP], "cables": [Vector3(0.1, 0.3, 1.0), Vector3.UP]}
+	"gpu": [Vector3(0.3, -1.0, 0.62), Vector3.BACK], "psu": [Vector3(-0.62, 0.45, 1.0), Vector3.UP], "case": [Vector3(0.72, 0.28, 1.0), Vector3.UP], "roof": [Vector3(0.42, 0.5, -1.0), Vector3.UP], "disk": [Vector3(0.5, 0.42, -1.0), Vector3.UP], "drive": [Vector3(0.12, -0.75, 1.0), Vector3.UP], "fan": [Vector3(0.42, 0.22, -1.0), Vector3.UP], "cables": [Vector3(0.1, 0.3, 1.0), Vector3.UP]}
 const BIG := 3 ## drawn this many times larger, then shrunk for clean edges
 
 var g: Node3D
@@ -56,6 +56,13 @@ func _part(role: String) -> Node3D:
 			o.add_child(M.pc_case()); o.add_child(M.front())
 			for q in M.front_fans(): var f := M.fan(); f.transform = Transform3D(Basis(Vector3.UP, -PI / 2), q); o.add_child(f)
 		"drive": o.add_child(M.ssd())
+		"roof":
+			for i in Parts.of("roof").n: var f := M.roof_fan(); f.position.x = i * 12.4; o.add_child(f)
+			if Parts.of("roof").n == 0: # the bare grille
+				var k := Kit.new(); k.box(Mat.SHELL, 25, 1.2, 0.9, 0, 6.4, 0, 0.3).box(Mat.SHELL, 25, 1.2, 0.9, 0, -6.4, 0, 0.3)
+				for i in 14: k.box(Mat.SHELL, 0.8, 12, 0.5, -11.7 + i * 1.8, 0, 0, 0.12)
+				o.add_child(k.done())
+		"disk": o.add_child(M.disk())
 		"fan": o.add_child(M.fan())
 		"cables":
 			var c := Cable.new(); c.setup(12, 2, 0.15, 0.4, Color(Parts.of("cables").tint * 256 + 255), Color(Parts.of("cables").tint2 * 256 + 255)); c.src = Vector3(-7, -7, -4); c.src_dir = Vector3(0, 1, 0); c.plug_at = Vector3(5, -2.5, 0); c.plug_out = Vector3(0, 1, 0); c.side0 = Vector3(1, 0, 0.25).normalized(); c.straight = 1.6; c.tail = 1.9; c.slack = 7.0; c.fit_length(c.plug_at)

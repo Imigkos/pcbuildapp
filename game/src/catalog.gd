@@ -1,7 +1,7 @@
 class_name Catalog
 ## The list of all parts of one kind, with a picture, the price and, on a tap, everything about it.
 
-const SORTS := {"cpu": "Benchmark", "gpu": "Benchmark", "ram": "Speed", "cooler": "Cooling", "psu": "Power", "case": "Air", "drive": "Speed", "fan": "Air"}
+const SORTS := {"cpu": "Benchmark", "gpu": "Benchmark", "ram": "Speed", "cooler": "Cooling", "psu": "Power", "case": "Air", "drive": "Speed", "fan": "Air", "disk": "Room", "roof": "Air"}
 const BAR := Color("8fd8ff")
 static var by_price := true
 
@@ -20,11 +20,11 @@ static func open(g, role: String, current: String, on_choose: Callable, more := 
 	var ids: Array = Parts.LIST[role].keys(); var sortable := SORTS.has(role)
 	ids.sort_custom(func(a, b):
 		if by_price or not sortable: return Parts.price(role, a) < Parts.price(role, b)
-		return Parts.bars(role, a)[0][1] > Parts.bars(role, b)[0][1])
+		return _best(role, a) > _best(role, b))
 	if sortable:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); v.add_child(h)
 		for way in [true, false]:
-			var b := Screens._button(g, h, "ByPrice" if way else "ByBest", "Cheapest first" if way else {"Benchmark": "Fastest first", "Speed": "Fastest first", "Cooling": "Coolest first", "Power": "Strongest first", "Air": "Most air first"}[SORTS[role]], false, func(): by_price = way; g.sfx.play("click", 12, 0.4); open(g, role, current, on_choose, more))
+			var b := Screens._button(g, h, "ByPrice" if way else "ByBest", "Cheapest first" if way else {"Benchmark": "Fastest first", "Speed": "Fastest first", "Cooling": "Coolest first", "Power": "Strongest first", "Air": "Most air first", "Room": "Most room first"}[SORTS[role]], false, func(): by_price = way; g.sfx.play("click", 12, 0.4); open(g, role, current, on_choose, more))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			if way == by_price: b.add_theme_stylebox_override("normal", g._flat(Color("2c525d"), 34))
 	var list := Screens._scroll(v); var shown := [null]
@@ -33,6 +33,9 @@ static func open(g, role: String, current: String, on_choose: Callable, more := 
 	# start where the part you have now is
 	var now := list.get_node_or_null(current) as Control
 	if now: (func(): if is_instance_valid(now): (list.get_parent() as ScrollContainer).scroll_vertical = int(now.position.y) - 200).call_deferred()
+
+
+static func _best(role: String, id: String) -> float: var q := Parts.bars(role, id); return 0.0 if q.is_empty() else q[0][1]
 
 
 ## Picture, name and price. Also used by other pages.
@@ -79,7 +82,7 @@ static func _details(g, into: Control, role: String, id: String, pc: Dictionary)
 	Screens._label_in(g, v, 38, 500, Color("e3e6e2"), Parts.LIST[role][id].note + ".")
 	for q in Parts.bars(role, id): _bar(g, v, q[0], q[1], q[2])
 	for q in Parts.facts(role, id): line(g, v, q[0], q[1])
-	if role in ["cpu", "gpu", "cooler", "case", "fan"]: # what it would do in the PC at hand
+	if role in ["cpu", "gpu", "cooler", "case", "fan", "roof"]: # what it would do in the PC at hand
 		var t := pc.duplicate(); t[role] = id
 		if Parts.fits(t):
 			var o := Perf.of(t)
