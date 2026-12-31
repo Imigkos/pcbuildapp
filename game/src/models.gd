@@ -492,7 +492,8 @@ static func _cooler() -> Node3D:
 		k.box(Mat.STEEL, 0.9, 15.2, 0.22, e * 2.8, 0, 1.15, 0.1)
 		for y in [-7.1, 7.1]:
 			k.cyl(Mat.TIN, 0.7, 0.12, e * 2.8, y, 1.3, "z", 28, -1, 0.04)
-	if kind in ["low", "liquid"]: _low_cooler(g, k); return g
+	if kind == "low": _low_cooler(g, k); return g
+	if kind == "liquid": _pump(g, k); return g
 	var tower := _tower(38); var ink := Color(0.93, 0.92, 0.88) if Parts.of("cooler").skin != "white" else Color(0.25, 0.29, 0.31); var f := cooler_fan()
 	if kind == "tower":
 		k.add_part(tower, Transform3D.IDENTITY); f.transform = at(4.75, 0, 9.2, 0, -PI / 2, 0)
@@ -552,6 +553,49 @@ static func _low_cooler(g: Node3D, k: Kit) -> void:
 	var f := cooler_fan(); f.transform = Transform3D(Basis(Vector3(1, 0, 0), PI) * Basis.from_scale(Vector3(0.77, 0.77, 0.9)), Vector3(0, 0, 5.25)); g.add_child(f)
 	for e in [-1, 1]: k.add(Mat.TIN, Kit.tube([Vector3(e * 4.05, -4.0, 6.5), Vector3(e * 4.85, -3.6, 5.6), Vector3(e * 4.85, 0, 3.4), Vector3(e * 4.85, 3.6, 5.6), Vector3(e * 4.05, 4.0, 6.5)], 0.07, 6))
 	g.add_child(k.done())
+
+
+## Where the radiator hangs under the roof, and how long it is.
+static func rad_len() -> float: return Parts.of("cooler").get("rad", 240) / 10.0 + 3.7
+static func rad_at() -> Vector3: return Vector3(-0.5 if Parts.of("cooler").get("rad", 240) == 360 else -3.6, 40.9, 2.2)
+## The two hoses: [where they leave the radiator, where they enter the pump], and which way they point there.
+static func hose_ends() -> Array:
+	var o := []; var c := rad_at() + Vector3(rad_len() / 2 - 1.0, -1.2, 0)
+	for e in [-1, 1]: o.append([c + Vector3(0, 0, e * 1.3), Vector3(3.0, e * 1.35, 3.0)])
+	return o
+
+
+## Pump and cold plate of a liquid cooler. Sits on the processor like the others.
+static func _pump(g: Node3D, k: Kit) -> void:
+	var q := Parts.of("cooler"); var body: Array = Kit.mat(0xe4e2dc, 0.45, 0.0, Kit.PLASTIC) if q.skin == "white" else Mat.DARK
+	k.cyl(body, 3.3, 3.6, 0, 0, 2.9, "z", 48, -1, 0.3).cyl(Mat.GLOSS, 2.75, 0.06, 0, 0, 4.72, "z", 44)
+	for e in [-1, 1]:
+		k.cyl(Mat.DARK, 0.75, 1.0, 3.2, e * 1.35, 3.0, "x", 20, -1, 0.1).cyl(Mat.TIN, 0.6, 0.3, 3.75, e * 1.35, 3.0, "x", 20)
+		k.box(Mat.STEEL, 1.6, 0.8, 0.22, e * 2.4, 3.6, 1.2, 0.05).box(Mat.STEEL, 1.6, 0.8, 0.22, e * 2.4, -3.6, 1.2, 0.05)
+	g.add_child(k.done())
+	if q.lit: g.add_child(Kit.new().add(Mat.CREAM, Kit.torus(3.0, 0.13, 48, 6), at(0, 0, 4.72)).done_with(glow())); g.add_child(halo(3.0, 1.2, at(0, 0, 4.9)))
+	g.add_child(text(name_of("cooler")[0], 0.72, Color(0.93, 0.92, 0.88), at(0, 0, 4.77)))
+
+
+## Radiator with its fans underneath, blowing up through it. Its origin is the middle of the radiator.
+static func radiator() -> Node3D: return made("radiator", _radiator)
+static func _radiator() -> Node3D:
+	var g := Node3D.new(); var k := Kit.new(); var L := rad_len(); var q := Parts.of("cooler"); var n: int = q.rad / 120
+	var body: Array = Kit.mat(0xe4e2dc, 0.5, 0.0, Kit.POWDER) if q.skin == "white" else Kit.mat(0x1c2022, 0.5, 0.0, Kit.POWDER); var fin: Array = Kit.mat(0xc9cbc8, 0.45, 0.4) if q.skin == "white" else Kit.mat(0x32383b, 0.42, 0.6)
+	for e in [-1, 1]:
+		k.box(body, 1.8, 2.7, 12.0, e * (L / 2 - 0.9), 0, 0, 0.25).box(body, L - 2, 2.7, 0.24, 0, 0, e * 5.88, 0.05)
+	for i in 8: k.box(fin, L - 3.4, 2.0, 0.24, 0, 0, -4.55 + i * 1.3)
+	for i in int((L - 3.6) / 0.4): k.box(fin, 0.05, 1.9, 11.3, -L / 2 + 1.9 + i * 0.4, 0, 0)
+	for p in hose_ends(): var c: Vector3 = p[0] - rad_at(); k.cyl(Mat.DARK, 0.72, 0.9, c.x, c.y - 0.3, c.z, "y", 20, -1, 0.1)
+	var glows := Kit.new(); var blow := Basis(Vector3(1, 0, 0), -PI / 2) # a fan's own +z becomes up
+	for i in n:
+		var one := cooler_fan(); var parts := one.get_children(); var to := Transform3D(blow, Vector3((i - (n - 1) / 2.0) * 12.05, -2.62, 0))
+		k.add_mesh((parts[0] as MeshInstance3D).mesh, to)
+		if q.lit: glows.add_mesh((parts[2] as MeshInstance3D).mesh, to)
+		var hold := Node3D.new(); hold.transform = to; var spin := Kit.node(((parts[1] as Node3D).get_child(0) as MeshInstance3D).mesh, Kit.solid_material(), false); spin.name = "Spin"; hold.add_child(spin); g.add_child(hold); one.free()
+	g.add_child(k.done())
+	if q.lit: g.add_child(glows.done_with(glow()))
+	return g
 
 
 # ---------- case ----------
