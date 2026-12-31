@@ -10,6 +10,10 @@ uniform float power = 0.0; // the PC's own lights
 uniform float in_case = 1.0; // 0 while the board lies on the bench
 uniform vec3 card_at = vec3(0.0, 0.0, 400.0);
 
+uniform vec3 room = vec3(24.6, -5.0, 4.0); // front wall, floor and top of the lower cover of this case
+uniform vec3 cooler_at = vec3(-8.0, 26.6, 0.8);
+uniform vec3 cooler_half = vec3(4.6, 6.1, 6.4);
+
 const vec3 LAMP_A = vec3(-0.36841, 0.56679, 0.73683);
 const vec3 LAMP_B = vec3(0.94160, 0.30131, -0.15066);
 
@@ -24,11 +28,11 @@ float block(vec3 p, vec3 n, vec3 c, vec3 h) {
 }
 
 float occlusion(vec3 p, vec3 n) {
-	if (in_case < 0.5) return clamp(0.62 + (p.y + 6.0) * 0.12, 0.62, 1.0);
-	if (p.x < -20.9 || p.x > 24.6 || p.y < -5.0 || p.y > 42.4 || p.z < -10.2 || p.z > 13.0) return 1.0;
+	if (in_case < 0.5) return clamp(0.62 + (p.y - room.y + 1.0) * 0.12, 0.62, 1.0);
+	if (p.x < -20.9 || p.x > room.x || p.y < room.y || p.y > 42.4 || p.z < -10.2 || p.z > 13.0) return 1.0;
 	float o = by_wall(p.z + 10.0, n.z) * by_wall(p.x + 20.8, n.x) * by_wall(42.3 - p.y, n.y);
-	if (p.y > 3.8) o *= by_wall(p.y - 4.0, n.y);
-	o *= block(p, n, card_at, vec3(16.5, 2.9, 6.6)) * block(p, n, vec3(-8.0, 26.6, 0.8), vec3(4.6, 6.1, 6.4));
+	if (p.y > room.z - 0.2) o *= by_wall(p.y - room.z, n.y);
+	o *= block(p, n, card_at, vec3(16.5, 2.9, 6.6)) * block(p, n, cooler_at, cooler_half);
 	return o * mix(0.62, 1.0, smoothstep(-10.0, 12.0, p.z)); // deeper in is darker
 }
 
