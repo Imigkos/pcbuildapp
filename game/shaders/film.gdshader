@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 // Clear blue film that rolls back from its right edge. p runs from 0 (stuck) to 1 (off).
 uniform float p = 0.0;
 uniform vec2 size = vec2(4.4, 4.4);
@@ -19,7 +19,8 @@ void vertex() {
 }
 void fragment() {
 	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	NORMAL = dot(n, VIEW) < 0.0 ? -n : n;
-	ALBEDO = mix(vec3(0.03, 0.26, 0.62), vec3(0.85, 0.12, 0.04), tab); ROUGHNESS = 0.1; SPECULAR = 0.6;
+	n = dot(n, VIEW) < 0.0 ? -n : n;
+	float shine = pow(max(dot(n, normalize(VIEW + (VIEW_MATRIX * vec4(-0.36841, 0.56679, 0.73683, 0.0)).xyz)), 0.0), 40.0);
+	ALBEDO = mix(vec3(0.03, 0.26, 0.62), vec3(0.85, 0.12, 0.04), tab) * (0.55 + 0.45 * n.z) + shine * 0.6;
 	ALPHA = mix(0.55, 1.0, tab);
 }

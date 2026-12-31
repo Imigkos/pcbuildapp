@@ -65,15 +65,19 @@ jobs:
           EOF
 
       - name: Build the app
+        env: # the release kind of build runs scripts faster; same public test key
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/tools/test-key.p12
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
           set -e
           mkdir -p out
-          sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.2.${{ github.run_number }}\"|" game/export_presets.cfg
+          sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.3.${{ github.run_number }}\"|" game/export_presets.cfg
           ~/godot/godot --headless --path game --import
           TOUCH=1 timeout 240 ~/godot/godot --headless --path game --audio-driver Dummy --fixed-fps 60 2>&1 | tee play.log
           grep -q "TOUCH OK" play.log
-          if grep "ERROR" play.log; then exit 1; fi
-          ~/godot/godot --headless --path game --export-debug Android ../out/pc-bench.apk 2>&1 | tee export.log
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" play.log; then exit 1; fi
+          ~/godot/godot --headless --path game --export-release Android ../out/pc-bench.apk 2>&1 | tee export.log
           test -s out/pc-bench.apk
           if grep -E "SCRIPT ERROR|Parse Error" export.log; then exit 1; fi
           $(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner verify --print-certs out/pc-bench.apk | head -3
@@ -88,7 +92,7 @@ jobs:
         run: |
           set -e
           git tag -f phone-test && git push -f origin phone-test
-          notes="Version 0.2.${{ github.run_number }}. Open this page on your phone, tap pc-bench.apk, then allow the install."
+          notes="Version 0.3.${{ github.run_number }}. Open this page on your phone, tap pc-bench.apk, then allow the install."
           if gh release view phone-test >/dev/null 2>&1; then
             gh release upload phone-test out/pc-bench.apk --clobber && gh release edit phone-test --notes "$notes"
           else

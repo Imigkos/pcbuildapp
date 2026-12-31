@@ -11,8 +11,12 @@ var build := Build.new()
 var spins: Array = []
 var sfx := Sfx.new()
 var hints := Hints.new()
-var env: Environment
-var key: DirectionalLight3D
+var phone := Phone.new()
+var shadow := SubViewport.new() ## a picture taken from the lamp, only when something has moved
+var shadow_for := 0
+var pad: Node3D
+var bench: ShaderMaterial
+var back: ShaderMaterial
 var view_size := Vector2(1080, 2340)
 
 var power := 0.0
@@ -25,13 +29,11 @@ var _wait := 0.0
 var _say_for := 0.0
 
 var touches := {}
-var held := false
-
-var frames: Array[float] = []
-var fps_text := ""
-var worst := 0.0
-var settle := 3.0
-var light := false
+var held := false ## the current action is using the thumb
+var down_for := -1.0
+var strayed := false
+var down_at := Vector2.ZERO
+var kick := Vector3.ZERO
 
 var title: Label
 var hint: Label
@@ -48,16 +50,11 @@ var page: Control
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
-	Models.glows.clear()
 	_world()
-	add_child(pc); add_child(rig); add_child(sfx)
-	pc.add_child(Models.pc_case()); rig.add_child(Models.board())
-	var pb := Models.power_button(); pb.position = Vector3(22.6, Models.Y1 + 0.1, 8.2); pc.add_child(pb)
-	for y in [10.5, 22.6, 34.7]:
-		var f := Models.fan(); f.position = Vector3(22.9, y, 0); f.rotation = Vector3(0, -PI / 2, 0); pc.add_child(f); spins.append(f.get_node("Spin"))
-	driver = Models.screwdriver(); driver.visible = false; add_child(driver)
-	build.setup(self)
+	add_child(pc); add_child(rig); add_child(sfx); add_child(phone); phone.g = self
+	_shell()
 	_ui()
+	phone.start()
 	print("models ready in %d ms" % (Time.get_ticks_msec() - t0))
 	view_size = get_viewport().get_visible_rect().size
 	front_page()
@@ -79,7 +76,7 @@ func _save() -> void:
 
 ## The finished PC, running, behind the title.
 func front_page() -> void:
-	index = -1; show_case(); _skip_to(build.steps.size()); to_case(1.0); power = 1.0
+	index = -1; show_case(); _skip_to(build.steps.size()); to_case(1.0); _power_now(1.0)
 	want = {"at": Vector3(2, 18, 0), "yaw": 0.40, "tilt": 0.14, "dist": 130.0}; look = want.duplicate()
 	title.text = "Build a PC"; hint.text = "One complete PC, %d steps, every one by hand and in the real order." % build.steps.size(); tip.visible = false
 	var s := saved()
@@ -97,7 +94,7 @@ func start_at(i: int) -> void:
 	_reset_parts(); _skip_to(i)
 	if i > _case_step(): pc.visible = true; index = i; to_case(1.0)
 	else: _to_table()
-	power = 0.0; report.visible = false; button.visible = false; again.visible = false; _enter(i)
+	_power_now(0.0); report.visible = false; button.visible = false; again.visible = false; _enter(i)
 
 
 func _case_step() -> int:
@@ -108,13 +105,34 @@ func _case_step() -> int:
 
 func _reset_parts() -> void:
 	for n in [pc, rig]:
-		for q in n.get_children(): q.queue_free()
-	Models.glows = Models.glows.filter(func(m): return m.get_reference_count() > 0); Models.glows.clear(); spins.clear()
-	pc.add_child(Models.pc_case()); rig.add_child(Models.board()); rig.transform = Build.LIE
+		for q in n.get_children(): n.remove_child(q); q.queue_free()
+	if driver: driver.queue_free()
+	Kit.lit_now.clear(); spins.clear(); _shell(); rig.transform = Build.LIE
+
+
+## The empty case and the bare board, then every loose part, hidden until its step.
+func _shell() -> void:
+	pc.add_child(Models.pc_case()); rig.add_child(Models.board())
 	var pb := Models.power_button(); pb.position = Vector3(22.6, Models.Y1 + 0.1, 8.2); pc.add_child(pb)
 	for y in [10.5, 22.6, 34.7]:
 		var f := Models.fan(); f.position = Vector3(22.9, y, 0); f.rotation = Vector3(0, -PI / 2, 0); pc.add_child(f); spins.append(f.get_node("Spin"))
-	build = Build.new(); build.setup(self)
+	driver = Models.screwdriver(); driver.visible = false; add_child(driver)
+	build = Build.new(); build.setup(self); _merged = {}
+
+
+## Screws that are in for good become one shape per group, which saves the phone a lot of small jobs.
+var _merged := {}
+func _tidy(upto: int) -> void:
+	var later := {}
+	for i in range(upto, build.steps.size()):
+		for a in build.steps[i].acts:
+			if a is Acts.Screws: later[a.list[0][0]] = true
+	for i in upto:
+		for a in build.steps[i].acts:
+			if not a is Acts.Screws or a.loosen or a.list.size() < 2 or later.has(a.list[0][0]) or _merged.has(a.list[0][0]): continue
+			var k := Kit.new(); var one: Node3D = a.list[0][0]; _merged[one] = true
+			for q in a.list: k.add_mesh((q[0] as MeshInstance3D).mesh, (q[0] as Node3D).transform); (q[0] as Node3D).visible = false
+			one.get_parent().add_child(k.done())
 
 
 func _skip_to(n: int) -> void:
@@ -129,7 +147,7 @@ func _skip_to(n: int) -> void:
 
 
 func _enter(i: int) -> void:
-	index = i; act_i = 0; finished = false; _save()
+	_tidy(i); index = i; act_i = 0; finished = false; _save()
 	var s: Dictionary = build.steps[i]
 	if s.start.is_valid(): s.start.call()
 	title.text = s.title; tip.text = s.tip; tip.visible = true
@@ -144,7 +162,7 @@ func _begin() -> void:
 	var v: Dictionary = act.view if not act.view.is_empty() else s.view
 	want = v.duplicate()
 	if act.has_meta("before"): (act.get_meta("before") as Callable).call()
-	act.begin(); hint.text = act.hint; _say_for = 0.0; settle = maxf(settle, 0.6)
+	act.begin(); hint.text = act.hint; _say_for = 0.0; held = false; strayed = true; moved()
 
 
 func _next() -> void:
@@ -155,7 +173,7 @@ func _next() -> void:
 	finished = true; act = null; index = build.steps.size(); _save()
 	want = {"at": Vector3(2, 18, 0), "yaw": 0.40, "tilt": 0.14, "dist": 130.0}
 	title.text = "It runs"; hint.text = "You built a whole PC, in the order you’d do it for real."; tip.visible = false; report.visible = true
-	button.visible = true; button.text = "Back to the start"; count.text = ""; settle = 1.0; worst = 0.0; frames.clear()
+	button.visible = true; button.text = "Back to the start"; count.text = ""; phone.fresh()
 
 
 # ---------- things steps ask for ----------
@@ -165,9 +183,21 @@ func say(t: String) -> void:
 func refuse(t: String) -> void:
 	sfx.play("no", 60, 0.6); say(t); _say_for = 6.0
 
+## Something changed place, so the shadow picture has to be taken again.
+func moved() -> void: shadow_for = 4
+
+## A ring that bursts where something clicked in.
+func burst(at: Vector3, big := 1.0) -> void: hints.pops.append([cam.unproject_position(at), 0.0, big])
+
+## The whole view gives a little when a part seats.
+func bump(dir: Vector3) -> void: kick += dir * want.dist * 0.007
+
+## A tap that hit nothing: show again where to tap.
+func nudge() -> void: hints.wake = 1.0
+
 func _to_table() -> void:
-	pc.visible = false; rig.visible = true; rig.transform = Build.LIE
-	Kit.solid_material().set_shader_parameter("in_case", 0.0); Kit.solid_material().set_shader_parameter("card_at", Vector3(0, 0, 400))
+	pc.visible = false; rig.visible = true; rig.transform = Build.LIE; pad.visible = true; pad.position.x = 0
+	Kit.set_light("in_case", 0.0); Kit.set_light("card_at", Vector3(0, 0, 400)); bench.set_shader_parameter("stand", Vector4(0, -0.1, 13.0, 16.0)); moved()
 
 func show_case() -> void:
 	pc.visible = true; build.p.glass.visible = true; build.p.glass.position = Vector3(2, 18.9, Models.Z1 + 0.25)
@@ -175,10 +205,11 @@ func show_case() -> void:
 
 ## The board moves off to the left while the case comes in from the right.
 func to_case(t: float) -> void:
-	Kit.solid_material().set_shader_parameter("in_case", 1.0)
+	Kit.set_light("in_case", 1.0); moved()
 	pc.position.x = (1.0 - t) * 90.0
-	if index >= 0 and index <= _case_step(): rig.position.x = Build.LIE.origin.x - t * 90.0; rig.visible = t < 1.0
-	else: rig.visible = true
+	if index >= 0 and index <= _case_step(): rig.position.x = Build.LIE.origin.x - t * 90.0; rig.visible = t < 1.0; pad.position.x = -t * 90.0; pad.visible = t < 1.0
+	else: rig.visible = index != _case_step() + 1; pad.visible = false # while you check the standoffs the board waits out of sight
+	bench.set_shader_parameter("stand", Vector4(2.0 + pc.position.x, 0.5, 21.5, 11.5))
 
 func lay_solids(card: bool) -> void:
 	var list: Array[AABB] = [
@@ -190,8 +221,14 @@ func lay_solids(card: bool) -> void:
 	for k in build.c:
 		if not k in ["cpufan", "screen", "mains"]: build.c[k].solids = list
 
+var _fade: Tween
+func _power_now(v: float) -> void:
+	if _fade: _fade.kill()
+	power = v
+
 func power_to(v: float, secs: float) -> void:
-	create_tween().tween_property(self, "power", v, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _fade: _fade.kill()
+	_fade = create_tween(); _fade.tween_property(self, "power", v, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 # ---------- the monitor ----------
@@ -242,29 +279,21 @@ const SHIFT := -0.085 ## looks a little low, so the subject sits above the text
 
 
 func _world() -> void:
-	env = Environment.new()
-	var sky := Sky.new(); var m := ShaderMaterial.new(); m.shader = preload("res://shaders/studio.gdshader")
-	sky.sky_material = m; sky.radiance_size = Sky.RADIANCE_SIZE_256; sky.process_mode = Sky.PROCESS_MODE_QUALITY
-	env.background_mode = Environment.BG_SKY; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.5
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 0.92; env.tonemap_white = 6.0
-	env.glow_enabled = true; env.glow_intensity = 0.9; env.glow_strength = 1.0; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.05
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	var env := Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color("0b1113"); env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
-	key = DirectionalLight3D.new(); key.light_color = Color(1.0, 0.965, 0.91); key.light_energy = 1.25
-	key.look_at_from_position(Vector3(-26, 40, 52), Vector3.ZERO)
-	key.shadow_enabled = true; key.shadow_blur = 1.6; key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	key.directional_shadow_max_distance = 210; key.shadow_bias = 0.06; key.shadow_normal_bias = 1.4; key.light_angular_distance = 0.0
-	add_child(key)
-	var rim := DirectionalLight3D.new(); rim.light_color = Color(0.72, 0.88, 1.0); rim.light_energy = 0.55
-	rim.look_at_from_position(Vector3(50, 16, -8), Vector3.ZERO); add_child(rim)
-	var glow := OmniLight3D.new(); glow.name = "Inside"; glow.position = Vector3(2, 24, 3); glow.omni_range = 34; glow.light_energy = 0; glow.light_color = Color(1.0, 0.5, 0.32); add_child(glow)
-	var glow2 := OmniLight3D.new(); glow2.name = "Inside2"; glow2.position = Vector3(16, 14, 2); glow2.omni_range = 26; glow2.light_energy = 0; glow2.light_color = Color(0.35, 0.85, 0.9); add_child(glow2)
-	cam.fov = 26; cam.near = 4; cam.far = 420; cam.keep_aspect = Camera3D.KEEP_WIDTH; add_child(cam)
-	var floor_mesh := PlaneMesh.new(); floor_mesh.size = Vector2(130, 100)
-	var fm := ShaderMaterial.new(); fm.shader = preload("res://shaders/floor.gdshader")
-	var f := Kit.node(floor_mesh, fm, false); f.position = Vector3(2, Models.Y0 - 1.0, 4); add_child(f)
+	cam.fov = 26; cam.near = 2.5; cam.far = 420; cam.keep_aspect = Camera3D.KEEP_WIDTH; cam.cull_mask = 1; add_child(cam)
+	back = ShaderMaterial.new(); back.shader = preload("res://shaders/back.gdshader"); back.render_priority = 100
+	var q := QuadMesh.new(); q.size = Vector2(220, 620); var b := Kit.node(q, back, false); b.position.z = -405; cam.add_child(b)
+	var table := Models.bench(); bench = table.material_override; bench.render_priority = 50; add_child(table); add_child(Models.clutter())
+	pad = Models.pad(); pad.position = Vector3(0, -5.87, -0.15); add_child(pad)
+	# the lamp's own view of the bench
+	var eye := Camera3D.new(); eye.projection = Camera3D.PROJECTION_ORTHOGONAL; eye.size = 92; eye.near = 5; eye.far = 175; eye.cull_mask = 2
+	var key := Vector3(-0.36841, 0.56679, 0.73683); eye.look_at_from_position(Vector3(1, 15, 5) + key * 90.0, Vector3(1, 15, 5))
+	var white := Environment.new(); white.background_mode = Environment.BG_COLOR; white.background_color = Color.WHITE; white.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; eye.environment = white
+	shadow.size = Vector2i(1024, 1024); shadow.render_target_update_mode = SubViewport.UPDATE_DISABLED; shadow.msaa_3d = Viewport.MSAA_DISABLED; shadow.positional_shadow_atlas_size = 0
+	shadow.add_child(eye); add_child(shadow); eye.current = true
+	var w := eye.transform.affine_inverse(); var fit := Transform3D(Basis.from_scale(Vector3(1.0 / 92, 1.0 / 92, -1.0 / 170)), Vector3(0.5, 0.5, -5.0 / 170))
+	Kit.set_light("to_shade", Projection(fit * w)); Kit.set_light("shade_map", shadow.get_texture()); Kit.set_light("shade_on", 1.0)
 
 
 # ---------- screen text ----------
@@ -290,7 +319,7 @@ func _ui() -> void:
 	hints.set_anchors_preset(Control.PRESET_FULL_RECT); hints.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(hints)
 	var box := VBoxContainer.new(); box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	box.offset_left = 72; box.offset_right = -72; box.offset_bottom = -110; box.offset_top = -110; box.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_theme_constant_override("separation", 20); root.add_child(box)
-	title = _label(box, 78, 700, Color("f6f1e7")); hint = _label(box, 44, 500, Color("c9d0cf")); tip = _label(box, 38, 500, Color("ff9a78"))
+	title = _label(box, 74, 700, Color("f6f1e7")); hint = _label(box, 50, 500, Color("e3e6e2")); tip = _label(box, 41, 500, Color("ff9a78"))
 	report = _label(box, 38, 500, Color("c9d0cf")); report.visible = false
 	button = Button.new(); button.custom_minimum_size = Vector2(0, 150); button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_override("font", Models.type(700)); button.add_theme_font_size_override("font_size", 50)
@@ -309,77 +338,78 @@ func _ui() -> void:
 	for s in ["font_color", "font_hover_color", "font_pressed_color"]: speed.add_theme_color_override(s, Color("c9d0cf"))
 	for s in ["normal", "hover", "pressed"]:
 		var b := _flat(Color(0.02, 0.04, 0.045, 0.55), 30); b.content_margin_top = 16; b.content_margin_bottom = 16; b.content_margin_left = 30; b.content_margin_right = 30; speed.add_theme_stylebox_override(s, b)
-	speed.visible = false; speed.pressed.connect(_toggle_detail); root.add_child(speed)
-
-
-func _toggle_detail() -> void:
-	light = not light
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if light else Viewport.MSAA_4X
-	get_viewport().scaling_3d_scale = 0.7 if light else 1.0
-	env.glow_enabled = not light
-	settle = 1.0; worst = 0.0; frames.clear()
+	speed.visible = false; speed.pressed.connect(phone.next_look); root.add_child(speed)
 
 
 # ---------- touch ----------
+## One thumb: a tap or a still hold goes to the current action, moving turns the view. Two fingers zoom and shift.
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			touches[e.index] = e.position
-			held = touches.size() == 1 and act != null and _wait <= 0.0 and act.press(e.position)
-			if touches.size() == 2 and act: act.release()
+			if touches.size() == 1: down_for = 0.0; down_at = e.position; strayed = false
+			else: _let_go(); strayed = true
 		else:
-			touches.erase(e.index)
-			if held and act: act.release()
-			held = false
+			var was_only := touches.size() == 1; touches.erase(e.index)
+			if held: _let_go()
+			elif was_only and not strayed and act and not act.done and _wait <= 0.0: act.tap(e.position)
+			if touches.is_empty(): down_for = -1.0
 	elif e is InputEventScreenDrag:
 		if touches.size() == 2:
 			var other := Vector2.ZERO
 			for k in touches:
 				if k != e.index: other = touches[k]
 			var before: float = (touches.get(e.index, e.position) as Vector2).distance_to(other); var after: float = e.position.distance_to(other)
-			want.dist = clampf(want.dist * before / maxf(after, 1.0), 14, 160)
+			want.dist = clampf(want.dist * before / maxf(after, 1.0), 9, 160)
 			var pan: Vector2 = e.relative * want.dist * 0.0002
 			want.at += cam.basis.x * -pan.x + cam.basis.y * pan.y
-		elif held and act: act.move(e.position, e.relative)
-		elif touches.size() == 1:
-			want.yaw -= e.relative.x * 0.004; want.tilt = clampf(want.tilt + e.relative.y * 0.004, -0.35, 1.35)
+		elif touches.size() == 1 and not held:
+			if e.position.distance_to(down_at) > 30: strayed = true
+			if strayed: want.yaw -= e.relative.x * 0.004; want.tilt = clampf(want.tilt + e.relative.y * 0.004, 0.0 if index > _case_step() else 0.15, 1.35)
 		touches[e.index] = e.position
+
+
+func _let_go() -> void:
+	if held and act: act.release()
+	held = false
 
 
 # ---------- every frame ----------
 func _process(dt: float) -> void:
-	view_size = get_viewport().get_visible_rect().size
+	dt = minf(dt, 0.05); view_size = get_viewport().get_visible_rect().size
 	if index < 0 and touches.is_empty(): want.yaw = 0.40 + sin(Time.get_ticks_msec() * 0.00025) * 0.35
-	var f := 1.0 - exp(-dt * 5.0)
+	if down_for >= 0.0:
+		down_for += dt
+		if down_for > 0.13 and not held and not strayed and touches.size() == 1 and act and not act.done and _wait <= 0.0: held = act.hold(down_at)
+	var f := 1.0 - exp(-dt * 7.0)
 	for k in look: look[k] = look[k].lerp(want[k], f) if look[k] is Vector3 else lerpf(look[k], want[k], f)
-	cam.transform = _pose(look); cam.v_offset = look.dist * SHIFT
+	kick = kick.lerp(Vector3.ZERO, 1.0 - exp(-dt * 14.0))
+	cam.transform = _pose(look); cam.position += kick; cam.v_offset = look.dist * SHIFT
 	if act:
 		act.tick(dt)
-		if act.done and _wait <= 0.0: _wait = 0.15 if act is Acts.Show else 0.55
+		if act.done and _wait <= 0.0: _wait = 0.12 if act is Acts.Show else 0.34
 		if _wait > 0.0:
 			_wait -= dt
-			if _wait <= 0.0: _wait = 0.0; held = false; _next()
+			if _wait <= 0.0: _wait = 0.0; _next()
 	if _say_for > 0.0:
 		_say_for -= dt
 		if _say_for <= 0.0 and act: hint.text = act.hint
-	if build.p.gpu.visible: Kit.solid_material().set_shader_parameter("card_at", build.p.gpu.global_transform * Vector3(15.7, -2.6, 6.6))
-	angle += dt * power * 26.0
-	for s in spins: s.rotation.z = angle
-	for m in Models.glows: m.set_shader_parameter("power", power)
-	get_node("Inside").light_energy = power * 5.0; get_node("Inside2").light_energy = power * 5.0
-	key.light_energy = lerpf(1.25, 0.62, power); env.ambient_light_energy = lerpf(0.5, 0.34, power) # the room dims so its own lights show
+	if build.p.gpu.visible: Kit.set_light("card_at", build.p.gpu.global_transform * Vector3(15.7, -2.6, 6.6))
+	if power != _lit:
+		_lit = power; Kit.set_light("power", power)
+		for n in get_tree().get_nodes_in_group("halo"): (n as Node3D).visible = power > 0.01
+	if power > 0.0:
+		angle = fposmod(angle + dt * power * 26.0, TAU)
+		for s in spins: s.rotation.z = angle
+	if build.p.backcables.visible or cam.position.z < 0: # what lies behind the tray is only drawn when you can see behind it
+		for id in ["backcables", "tie0", "tie1", "tie2"]: (build.p[id] as MeshInstance3D).layers = 3 if cam.position.z < 12.0 else 2
 	sfx.hum(power * 0.4)
 	hints.clear()
 	if act and not act.done: act.marks(hints)
-	_measure(dt)
+	for k in build.c:
+		if not build.c[k].still: shadow_for = 2; break
+	shadow_for -= 1
+	shadow.render_target_update_mode = SubViewport.UPDATE_ONCE if shadow_for >= 0 else SubViewport.UPDATE_DISABLED
+	phone.frame(dt)
 
-
-func _measure(dt: float) -> void:
-	if settle > 0: settle -= dt; return
-	frames.append(dt); worst = maxf(worst, dt)
-	if frames.size() < 45: return
-	var sum := 0.0
-	for x in frames: sum += x
-	fps_text = "%d fps" % roundi(frames.size() / sum); frames.clear()
-	speed.visible = true; speed.text = fps_text + ("  ·  light" if light else "  ·  full")
-	report.text = "This phone: %s, %s, slowest moment %d fps. Tap the number at the top to compare light and full quality." % [RenderingServer.get_video_adapter_name(), fps_text, roundi(1.0 / maxf(worst, 0.001))]
+var _lit := -1.0

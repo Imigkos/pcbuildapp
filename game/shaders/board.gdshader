@@ -1,6 +1,11 @@
 shader_type spatial;
-uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, hint_default_black;
+render_mode unshaded, shadows_disabled, fog_disabled;
+#include "light.gdshaderinc"
+uniform sampler2D art : filter_linear_mipmap, hint_default_black;
+varying vec3 wp;
+varying vec3 wn;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 void fragment() {
-	vec4 c = texture(art, UV);
-	ALBEDO = c.rgb; ROUGHNESS = mix(0.52, 0.34, smoothstep(0.02, 0.10, c.g)); METALLIC = 0.05; SPECULAR = 0.55;
+	vec3 c = pow(texture(art, UV).rgb, vec3(2.2));
+	ALBEDO = lit(wp, wn, normalize(CAMERA_POSITION_WORLD - wp), c, mix(0.52, 0.34, smoothstep(0.02, 0.10, c.g)), 0.05, occlusion(wp, wn), inside(wp, wn));
 }

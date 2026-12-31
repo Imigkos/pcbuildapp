@@ -28,7 +28,6 @@ const Z1 := 13.6
 const SHROUD := 4.0 ## top of the power supply cover
 
 static var names := {}
-static var glows: Array[ShaderMaterial] = []
 static var font: FontVariation
 
 
@@ -56,18 +55,49 @@ static func text(s: String, h: float, color: Color, xf: Transform3D, align := HO
 		font = type()
 	var l := Label3D.new()
 	l.text = s; l.font = font; l.font_size = 72; l.outline_size = 0
-	l.pixel_size = h / 52.0; l.modulate = color; l.shaded = true; l.double_sided = false
+	l.pixel_size = h / 52.0; l.modulate = color.darkened(0.22); l.shaded = false; l.visibility_range_end = h * 190.0; l.double_sided = false
 	l.horizontal_alignment = align; l.transform = xf
-	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; l.layers = 1
 	return l
 
 
+static var _glow: ShaderMaterial
+static var _halo: ShaderMaterial
+
 static func glow() -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/glow.gdshader")
-	glows.append(m)
-	return m
+	if _glow == null: _glow = Kit.lit_material(preload("res://shaders/glow.gdshader"))
+	return _glow
+
+
+## A flat ring of soft light around a light ring, or a soft band around a strip (w, h, how far it reaches).
+static func halo(big: float, reach: float, xf: Transform3D, w := 0.0) -> MeshInstance3D:
+	if _halo == null: _halo = Kit.lit_material(preload("res://shaders/halo.gdshader"))
+	var v := PackedVector3Array(); var u := PackedVector2Array(); var ix := PackedInt32Array()
+	if w == 0.0:
+		for i in 41:
+			var a := TAU * i / 40
+			for j in 3: v.append(Vector3(cos(a), sin(a), 0) * (big + (j - 1) * reach)); u.append(Vector2(j - 1, 0))
+		for i in 40:
+			for j in 2: var o := i * 3 + j; ix.append_array([o, o + 1, o + 3, o + 1, o + 4, o + 3])
+	else: # w by big, with soft edges of reach
+		for i in 4:
+			for j in 3: v.append(Vector3([-w / 2 - reach, -w / 2, w / 2, w / 2 + reach][i], (j - 1) * reach, 0)); u.append(Vector2([1, 0, 0, 1][i], j - 1))
+		for i in 3:
+			for j in 2: var o := i * 3 + j; ix.append_array([o, o + 1, o + 3, o + 1, o + 4, o + 3])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_TEX_UV] = u; arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var n := Kit.node(m, _halo, false); n.transform = xf; n.add_to_group("halo"); n.visible = false; return n
+
+
+## Big parts are worked out once. Every later copy shares the same shapes, so starting over is quick.
+static var _made := {}
+static func forget() -> void:
+	for k in _made: _made[k].free()
+	_made.clear(); _fan.clear(); _ram.clear(); Kit.lit.clear(); Kit.lit_now.clear(); Kit.light.clear(); Kit._solid = null; Kit._wall = null; _glow = null; _halo = null; Cable._shapes.clear()
+static func made(id: String, make: Callable) -> Node3D:
+	if not _made.has(id): _made[id] = make.call()
+	return (_made[id] as Node3D).duplicate()
 
 
 static func at(x: float, y: float, z: float, rx := 0.0, ry := 0.0, rz := 0.0) -> Transform3D:
@@ -108,16 +138,20 @@ static func fan() -> Node3D:
 	var g := Node3D.new()
 	g.add_child(Kit.node(_fan[0], Kit.solid_material()))
 	var spin := Node3D.new(); spin.name = "Spin"
-	spin.add_child(Kit.node(_fan[1], Kit.solid_material()))
+	spin.add_child(Kit.node(_fan[1], Kit.solid_material(), false))
 	spin.add_child(text(name_of("fan")[0], 0.42, Color(0.98, 0.95, 0.9), at(0, 0, -0.87, 0, PI, 0)))
 	g.add_child(spin)
 	g.add_child(Kit.node(_fan[2], glow(), false))
+	if _fan.size() < 4: _fan.append(halo(5.8, 1.7, Transform3D.IDENTITY).mesh)
+	for e in [-1, 1]:
+		var hn := Kit.node(_fan[3], _halo, false); hn.position.z = e * 1.42; hn.visible = false; hn.add_to_group("halo"); g.add_child(hn)
 	return g
 
 
 # ---------- graphics card ----------
 ## Bracket at x = 0, slot edge at z = 0, the cooler hangs below the board (-y).
-static func gpu() -> Node3D:
+static func gpu() -> Node3D: return made("gpu", _gpu)
+static func _gpu() -> Node3D:
 	var g := Node3D.new(); var k := Kit.new(); var L := GPU_LEN; var D := GPU_DEEP
 	var body := Kit.mat(0x262c30, 0.46, 0.0, Kit.POWDER); var deep := Kit.mat(0x14181a, 0.5, 0.0, Kit.PLASTIC); var plate := Kit.mat(0x343b40, 0.4, 0.8, Kit.BRUSHED)
 	# circuit board and its edge contacts
@@ -181,10 +215,10 @@ static func gpu() -> Node3D:
 	for i in 6:
 		for j in 2: k.box(Mat.SLOT, 0.25, 0.27, 0.05, s.x - 0.8 + i * 0.32, s.y - 0.17 + j * 0.33, s.z - 0.05).cyl(Mat.GOLD, 0.06, 0.06, s.x - 0.8 + i * 0.32, s.y - 0.17 + j * 0.33, s.z - 0.02, "z", 8)
 	k.box(Mat.BLACK, 0.7, 0.16, 0.5, s.x, s.y + 0.62, s.z - 0.35, 0.03)
-	g.add_child(k.done())
+	g.add_child(k.done_wall())
 	# light strip, lettering
 	var strip := Kit.new(); strip.box(Mat.CREAM, L - 4.6, 0.26, 0.36, L / 2, -D + 2.55, 13.02, 0.1)
-	g.add_child(strip.done_with(glow()))
+	g.add_child(strip.done_with(glow())); g.add_child(halo(0.26, 1.5, at(L / 2, -D + 2.55, 13.3), L - 4.6))
 	var ink := Color(0.93, 0.92, 0.88)
 	g.add_child(text(" ".join(PackedStringArray(name_of("gpu"))), 0.95, ink, at(1.8, -0.75, 13.23), HORIZONTAL_ALIGNMENT_LEFT))
 	(g.get_child(-1) as Label3D).position.x = 1.7
@@ -197,7 +231,7 @@ static func gpu() -> Node3D:
 	var fm := fk.mesh()
 	for i in 3:
 		var h := Node3D.new(); h.transform = at(xs[i], -D + 0.75, 6.9, PI / 2, 0, 0)
-		var spin := Kit.node(fm, Kit.solid_material()); spin.name = "Spin"; h.add_child(spin); g.add_child(h)
+		var spin := Kit.node(fm, Kit.solid_material(), false); spin.name = "Spin"; h.add_child(spin); g.add_child(h)
 	return g
 
 
@@ -228,12 +262,13 @@ static func board_screws() -> Array:
 	return o
 
 
-static func board() -> Node3D:
+static func board() -> Node3D: return made("board", _board)
+static func _board() -> Node3D:
 	var g := Node3D.new(); var k := Kit.new(); var z := B.z; var S := SOCKET
 	var W := 24.4; var H := BOARD_TOP - BOARD_LOW
 	k.box(Mat.PCB, W, H, 0.17, B.x, B.y, z - 0.1)
 	var face := QuadMesh.new(); face.size = Vector2(W, H)
-	var art := ShaderMaterial.new(); art.shader = preload("res://shaders/board.gdshader"); art.set_shader_parameter("art", preload("res://assets/board.png"))
+	var art := Kit.lit_material(preload("res://shaders/board.gdshader")); art.set_shader_parameter("art", preload("res://assets/board.png"))
 	var fm := Kit.node(face, art, false); fm.position = Vector3(B.x, B.y, z - 0.008); g.add_child(fm)
 	var rnd := RandomNumberGenerator.new(); rnd.seed = 3
 	# processor socket with its lever
@@ -354,7 +389,7 @@ static func ram() -> Node3D:
 		var s := Kit.new(); s.box(Mat.CREAM, 0.34, 12.6, 0.7, 0, 0, 3.75, 0.14)
 		_ram = [k.mesh(), s.mesh()]
 	var g := Node3D.new()
-	g.add_child(Kit.node(_ram[0], Kit.solid_material())); g.add_child(Kit.node(_ram[1], glow(), false))
+	g.add_child(Kit.node(_ram[0], Kit.solid_material())); g.add_child(Kit.node(_ram[1], glow(), false)); g.add_child(halo(0.3, 1.3, at(0, 0, 4.2, 0, 0, PI / 2), 12.0))
 	for e in [-1, 1]:
 		var b := Basis(Vector3(0, e, 0), Vector3(0, 0, 1), Vector3(e, 0, 0))
 		g.add_child(text(name_of("ram")[0], 0.8, Color(0.95, 0.94, 0.9), Transform3D(b, Vector3(e * 0.4, 1.4, 2.4))))
@@ -363,7 +398,8 @@ static func ram() -> Node3D:
 
 # ---------- tower cooler ----------
 ## Stands on the processor at the origin and grows along +z.
-static func cooler() -> Node3D:
+static func cooler() -> Node3D: return made("cooler", _cooler)
+static func _cooler() -> Node3D:
 	var g := Node3D.new(); var k := Kit.new()
 	k.box(Mat.COPPER, 4, 4, 0.5, 0, 0, 0.25, 0.08).box(Mat.STEEL, 4.4, 4.4, 0.6, 0, 0, 0.8, 0.1)
 	for e in [-1, 1]:
@@ -397,7 +433,8 @@ static func cooler() -> Node3D:
 
 
 # ---------- case ----------
-static func pc_case() -> Node3D:
+static func pc_case() -> Node3D: return made("pc_case", _pc_case)
+static func _pc_case() -> Node3D:
 	var g := Node3D.new(); var k := Kit.new()
 	var W := X1 - X0; var H := Y1 - Y0; var D := Z1 - Z0
 	var cx := (X0 + X1) / 2; var cy := (Y0 + Y1) / 2; var cz := (Z0 + Z1) / 2
@@ -449,7 +486,10 @@ static func pc_case() -> Node3D:
 	k.box(Mat.BLACK, 1.5, 0.1, 0.62, 22.6, Y1 + 0.0, 4.6, 0.03).box(Mat.TIN, 1.1, 0.12, 0.16, 22.6, Y1 + 0.01, 4.6).box(Mat.BLACK, 1.5, 0.1, 0.62, 22.6, Y1, 2.8, 0.03).box(Mat.TIN, 1.1, 0.12, 0.16, 22.6, Y1 + 0.01, 2.8).box(Mat.BLACK, 1.0, 0.1, 0.44, 22.6, Y1, 1.2, 0.03)
 	for x in [-17.0, X1 - 4]:
 		for z in [Z0 + 3, 8.0]: k.cyl(Mat.DARK, 1.5, 0.8, x, Y0 - 0.4, z, "y", 28, -1, 0.1).cyl(Mat.RUBBER, 1.6, 0.3, x, Y0 - 0.85, z, "y", 28)
-	g.add_child(k.done())
+	var shell := k.done_wall(); shell.layers = 1; g.add_child(shell)
+	# only the tray, the lower cover and the front throw shadows: a roof shadow would hide the work
+	var t := Kit.new(); t.box(Mat.INNER, W - 1, 38, 0.3, cx, 23, TRAY + 0.5).box(Mat.SHELL, L - X0 - 1, 0.3, 21, (L + X0) / 2, SHROUD - 0.8, 1.2).box(Mat.SHELL, W - 1, 0.3, D - 1, cx, Y0 + 0.5, cz).box(Mat.SHELL, 0.4, H - 1, D - 1, X1 + 0.1, cy, cz)
+	var caster := t.done(); caster.layers = 2; g.add_child(caster)
 	var ring := Kit.new(); ring.add(Mat.CREAM, Kit.torus(1.1, 0.1, 40, 8), at(22.6, Y1 + 0.1, 8.2, PI / 2, 0, 0)); g.add_child(ring.done_with(glow()))
 	g.add_child(text(full("case"), 0.8, Color(0.42, 0.44, 0.43), at(11.0, SHROUD - 2.0, 12.37)))
 	return g
@@ -464,7 +504,7 @@ static func _shift(l: PackedVector2Array, x: float, y: float) -> PackedVector2Ar
 ## Tinted glass side, with the painted border real ones have.
 static func glass() -> Node3D:
 	var g := Node3D.new(); var w := X1 - X0 - 0.3; var h := Y1 - Y0 - 0.3
-	var m := ShaderMaterial.new(); m.shader = preload("res://shaders/glass.gdshader")
+	var m := ShaderMaterial.new(); m.shader = preload("res://shaders/glass.gdshader"); m.set_shader_parameter("lamps", Kit.lamps())
 	var k := Kit.new(); k.box(Mat.DARK, w, h, 0.4, 0, 0, 0, 0.12)
 	var p := k.done_with(m); g.add_child(p)
 	var b := Kit.new()
@@ -583,7 +623,7 @@ static func psu() -> Node3D:
 	for i in 9: k.add(Mat.TIN, Kit.torus(0.7 + i * 0.72, 0.05, 44, 5), at(L / 2, -4.36, 0, PI / 2, 0, 0))
 	k.cyl(Mat.HOLE, 6.6, 0.06, L / 2, -4.3, 0, "y", 44)
 	for i in 8: k.box(Mat.HOLE, 0.1, 1.1, 2.6, L + 0.02, 1.7 if i > 3 else -1.2, -4.6 + (i % 4) * 3.0)
-	var g := Node3D.new(); g.add_child(k.done())
+	var g := Node3D.new(); g.add_child(k.done_wall())
 	var sw := Kit.new().box(Mat.CORAL, 0.24, 1.2, 0.8, 0, 0, 0, 0.06).done(); sw.name = "Switch"; sw.position = Vector3(-0.22, 1.6, 4.4); sw.rotation.z = 0.14; g.add_child(sw)
 	for e in [-1, 1]: g.add_child(text(full("psu"), 1.7, Color(0.93, 0.92, 0.88), at(L / 2, 0.4, e * 7.53, 0, PI if e < 0 else 0.0, 0)))
 	return g
@@ -601,7 +641,7 @@ static func power_button() -> Node3D:
 
 ## Solid panel on the cable side, seen from behind.
 static func back_panel() -> Node3D:
-	return Kit.new().box(Mat.SHELL, X1 - X0 - 0.3, Y1 - Y0 - 0.3, 0.3, 0, 0, 0, 0.12).done()
+	return Kit.new().box(Mat.SHELL, X1 - X0 - 0.3, Y1 - Y0 - 0.3, 0.3, 0, 0, 0, 0.12).done_wall()
 
 
 ## Cables that run behind the tray, tied down in the last step.
@@ -671,3 +711,29 @@ static func plug_of(kind: String) -> Node3D:
 	g.add_child(k.done())
 	if label != "": g.add_child(text(label, 0.42, Color(0.9, 0.92, 0.92), at(0, 0.8 if kind != "audio" else 0.32, 1.2, -PI / 2, 0, 0)))
 	return g
+
+
+# ---------- the workbench ----------
+static func bench() -> Node3D:
+	var m := Kit.lit_material(preload("res://shaders/bench.gdshader")); m.set_shader_parameter("wood", preload("res://assets/wood.png"))
+	var n := Kit.node(Kit.new().box(Mat.DARK, 190, 4, 124, 0, 0, 0, 0.8).mesh(), m, false); n.position = Vector3(2, Y0 - 1.0 - 2.0, 2); return n
+
+
+## The box the board came in. People build on it because it is flat, clean and does not conduct.
+static func pad() -> Node3D:
+	var k := Kit.new(); var card := Kit.mat(0xa07c58, 0.85, 0.0, Kit.POWDER)
+	k.box(card, 28.5, 0.62, 34.5, 0, 0, 0, 0.12).box(Kit.mat(0x7e5f42, 0.9), 28.52, 0.05, 34.52, 0, -0.1, 0)
+	return k.done()
+
+
+## A small dish of loose screws and the box the graphics card waits in, so the bench looks used.
+static func clutter() -> Node3D:
+	var k := Kit.new(); var rnd := RandomNumberGenerator.new(); rnd.seed = 5; var y := Y0 - 1.0
+	k.add(Mat.CREAM, Kit.lathe([Vector2(0, 0), Vector2(4.2, 0), Vector2(5.0, 1.3), Vector2(4.75, 1.3), Vector2(4.0, 0.3), Vector2(0, 0.3)], 36), at(-27, y, 24, -PI / 2, 0, 0))
+	for i in 16:
+		var a := rnd.randf() * TAU; var r := rnd.randf() * 3.2; var s := Kit.new(); s.screw(0, 0, 0, "z", 0.4).cyl(Mat.STEEL, 0.17, 0.9, 0, 0, -0.45, "z", 8)
+		k.add_part(s, at(-27 + cos(a) * r, y + 0.65 + rnd.randf() * 0.25, 24 + sin(a) * r, rnd.randf_range(-0.7, 0.7) + PI / 2 * float(i % 3), a, 0))
+	var box := Kit.mat(0x232b30, 0.6); k.box(box, 38, 9, 22, -46, y + 4.5, -26, 0.2).box(Mat.CORAL, 38.05, 0.5, 22.05, -46, y + 7.4, -26).box(Kit.mat(0xa07c58, 0.85), 30, 6.5, 24, -45, y + 12.3, -25, 0.2)
+	var roll := Kit.new(); roll.add(Mat.RUBBER, Kit.lathe([Vector2(1.6, -1), Vector2(3.0, -1), Vector2(3.0, 1), Vector2(1.6, 1)], 36, true)).add(Mat.CREAM, Kit.lathe([Vector2(1.4, -1), Vector2(1.62, -1), Vector2(1.62, 1), Vector2(1.4, 1)], 36, true))
+	k.add_part(roll, at(-30, y + 1.0, 14, PI / 2, 0, 0))
+	return k.done()

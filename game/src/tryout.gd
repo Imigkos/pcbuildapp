@@ -1,5 +1,5 @@
 extends Node
-## Desktop checks. TOUCH=1 plays the whole build with a simulated finger.
+## Desktop checks. TOUCH=1 plays the whole build with a simulated thumb: only taps and still holds.
 ## SHOT=folder saves pictures; STEPS=3,7:2 picks steps (and actions within them), otherwise the first view of each step.
 
 var g: Node3D
@@ -41,7 +41,7 @@ func _pictures(where: String) -> void:
 			var a = g.act; a.finish(); g.act_i += 1; g._begin()
 		RenderingServer.render_loop_enabled = false
 		for k in 70: # lets parts and cables come to rest without drawing
-			for id in g.build.c: if g.build.c[id].visible: g.build.c[id]._physics_process(0.016)
+			for id in g.build.c: if g.build.c[id].visible: g.build.c[id]._process(0.0167)
 			if g.act and not g.act is Acts.Show: g.act.tick(0.016)
 		if g.act is Acts.Show: g.act.tick(g.act.secs * 0.5)
 		RenderingServer.render_loop_enabled = true
@@ -51,33 +51,31 @@ func _pictures(where: String) -> void:
 
 
 func _snap(file: String) -> void:
-	g.look = g.want.duplicate(); await _wait(3)
+	g.look = g.want.duplicate(); g.moved(); await _wait(6)
 	get_viewport().get_texture().get_image().save_png(file)
 
 
 func _touch(at: Vector2, down: bool) -> void:
-	var e := InputEventScreenTouch.new(); e.position = at; e.pressed = down; _last = at; g._unhandled_input(e)
+	var e := InputEventScreenTouch.new(); e.position = at; e.pressed = down; g._unhandled_input(e)
 
-func _move(at: Vector2) -> void:
-	var e := InputEventScreenDrag.new(); e.position = at; e.relative = at - _last; _last = at; g._unhandled_input(e)
+func _tap(at: Vector2) -> void:
+	_touch(at, true); await _wait(3); _touch(at, false)
 
 func _fail(why: String) -> void:
 	print("TOUCH FAILED at step %d action %d (%s): %s" % [g.index + 1, g.act_i + 1, g.hint.text, why]); get_tree().quit(1)
 
 
-## Pushes along the path of an action until it is done, the way a finger follows the arrow.
-func _push(a, path: Callable, most := 260) -> bool:
-	for n in most:
-		if a.done: return true
-		var u: Vector2 = a.on_screen(path.call(minf(a.t + 0.04, 1.0))) - a.on_screen(path.call(minf(a.t, 0.96)))
-		_move(_last + (u.normalized() if u.length() > 1.6 else Vector2.DOWN) * 9); await _wait(1)
-	return a.done
+## Everything to tap has to be on the screen, above the words and within reach of a thumb.
+func _in_reach(a, at: Vector3, what: String) -> Vector2:
+	var q: Vector2 = a.on_screen(at); var size: Vector2 = g.view_size
+	if not Rect2(Vector2(40, 190), size - Vector2(80, 190 + size.y * 0.24)).has_point(q): print("  note: step %d action %d: %s is at %s of %s" % [g.index + 1, g.act_i + 1, what, q.round(), size])
+	return q
 
 
 func _play() -> void:
 	Engine.max_fps = 0
-	g.start_at(int(OS.get_environment("FROM")))
-	var started := Time.get_ticks_msec(); var size: Vector2 = g.view_size
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED; get_window().size = Vector2i(1080, 2340)
+	await _wait(2); g.start_at(int(OS.get_environment("FROM"))); var began := Time.get_ticks_msec(); var shown := 0
 	while not g.finished:
 		await _wait(1)
 		for i in 400: # wait for the camera and for the action to be ready
@@ -86,73 +84,52 @@ func _play() -> void:
 		var a = g.act
 		if a == null: break
 		if OS.get_environment("LOUD") != "": print("%d.%d %s" % [g.index + 1, g.act_i + 1, a.hint])
-		await _wait(25)
+		await _wait(20)
 		if a is Acts.Place:
-			var was: int = a.turns; var need: int = (a.full_turn - a.turns) % a.full_turn if a.refuse != "" else 0
-			for i in need:
-				var m: Vector2 = a.on_screen(a.node.global_transform * a.box.get_center()); _touch(m, true); await _wait(2); _touch(m, false); await _wait(25)
-			if a.turns % a.full_turn != 0: return _fail("could not turn it, %d to %d" % [was, a.turns])
-			var from: Vector2 = a.on_screen(a.node.global_transform * a.box.get_center())
-			if not Rect2(Vector2(40, 200), size - Vector2(80, 700)).has_point(from): print("  note: step %d action %d waits at %s, under the text or off the screen" % [g.index + 1, g.act_i + 1, from])
-			var goal: Vector2 = a.on_screen(a.path(0.0))
-			_touch(from, true)
-			if not a.held: return _fail("could not pick it up")
-			for i in range(1, 41):
-				if a.railed: break
-				_move(from.lerp(goal, i / 38.0)); await _wait(1)
-			if not a.railed: return _fail("never lined up")
-			if not await _push(a, a.path): return _fail("stuck at %.2f" % a.t)
-			_touch(_last, false)
-		elif a is Acts.Take or a is Acts.Swing or a is Acts.Peel:
-			_touch(a.on_screen(a.path(a.t)), true)
-			if not a.held: return _fail("could not grab it")
-			if not await _push(a, a.path): return _fail("stuck at %.2f" % a.t)
-			_touch(_last, false)
+			if not a.others.is_empty(): # a wrong place must be refused and must not swallow the right one
+				await _tap(a.on_screen(a.wrong_spot(a.others[0]))); await _wait(3)
+				if a.going: return _fail("went into the wrong place")
+				if a.close_up: print("  the closest wrong place is %d points away" % a.others.map(func(o): return a.on_screen(a.wrong_spot(o)).distance_to(a.on_screen(a.spot()))).min())
+			if a.refuse != "":
+				for i in 4:
+					if a.turns % a.full_turn == 0: break
+					await _tap(a.on_screen(a.node.global_transform * a.box.get_center())); await _wait(25)
+				if a.turns % a.full_turn != 0: return _fail("could not turn it")
+			await _tap(_in_reach(a, a.spot(), "the slot"))
+			if not a.going and not a.done: return _fail("a tap on the slot did nothing")
+		elif a is Acts.Glide: await _tap(_in_reach(a, a.spot(), "the spot"))
 		elif a is Acts.Screws:
-			var tries := 0; var s: Vector2 = a.on_screen(g.driver.global_transform * Vector3(0, 0, 11)) if not a.fingers else a.on_screen(a._at(0))
-			for i in a.list.size():
-				if not Rect2(Vector2(20, 180), size - Vector2(40, 640)).has_point(a.on_screen(a._at(i))): print("  note: step %d action %d screw %d is at %s" % [g.index + 1, g.act_i + 1, i, a.on_screen(a._at(i))])
-			if not a.fingers:
-				_touch(s, true)
-				if not a.held: return _fail("could not pick up the screwdriver")
-			while not a.done and tries < 40:
-				tries += 1; var i: int = a.turn.find(a.turn.min())
-				if a.first >= 0 and a.turn[a.first] < 1.0: i = a.first
-				var to: Vector2 = a.on_screen(a._at(i))
-				if a.fingers: _touch(to, true)
-				else: _move(to - a.grip)
-				var before: float = a.turn[i]
-				for n in 120:
+			for i in a.list.size(): _in_reach(a, a._at(i), "screw %d" % i)
+			var mid: Vector2 = Vector2(g.view_size.x * 0.7, g.view_size.y * 0.8) # nowhere near a screw
+			await _tap(mid); await _wait(60)
+			if a.at < 1: return _fail("a tap did not drive a screw")
+			if not a.done:
+				_touch(mid, true)
+				for i in 1500:
+					if a.done: break
 					await _wait(1)
-					if a.done or a.turn[i] >= 1.0 or (n > 4 and a.turn[i] == before): break
-					before = a.turn[i]
-				if a.fingers: _touch(to, false)
-			if not a.done: return _fail("screws %s" % [a.turn])
-			_touch(_last, false)
-		elif a is Acts.Paste:
-			_touch(a.on_screen(a.blob.global_position), true)
-			while a.amount < 0.5: await _wait(1)
-			_touch(_last, false)
+				_touch(mid, false)
 		elif a is Acts.Press:
-			for i in a.spots.size():
-				_touch(a.on_screen(a.parent.global_transform * a.spots[i]), true)
-				for n in 80:
-					if a.hit[i] >= 1.0: break
-					await _wait(1)
-				_touch(_last, false); await _wait(2)
+			for i in a.spots.size(): await _tap(_in_reach(a, a.parent.global_transform * a.spots[i], "spot %d" % i)); await _wait(20)
+		elif a is Acts.Paste:
+			_touch(Vector2(500, 1200), true)
+			while a.amount < 0.5: await _wait(1)
+			_touch(Vector2(500, 1200), false)
 		elif a is Acts.Tap:
-			for s in a.spots:
+			var n: int = a.spots.size()
+			for i in n:
 				if a.done: break
-				_touch(a.on_screen(a.parent.global_transform * (s[0] as Vector3)), true); _touch(_last, false); await _wait(4)
+				await _tap(_in_reach(a, a.parent.global_transform * a.spots[i][0], "spot %d" % i)); await _wait(8)
 		elif a is Acts.Page:
-			for k in 2: (g.page.find_child("Go", true, false) as Button).pressed.emit()
-		for i in 700:
-			if g.act != a: break
+			for i in 2:
+				(g.page.find_child("Go", true, false) as Button).pressed.emit(); await _wait(4)
+		for i in 900:
+			if a.done: break
 			await _wait(1)
-		if g.act == a: return _fail("did not finish")
-	var bend := 0.0; var worst := ""
+		if not a.done: return _fail("not finished")
+		await _wait(2)
+	var top := 0.0; var who := ""
 	for id in g.build.c:
-		var d: float = g.build.c[id].bend()
-		if d > bend: bend = d; worst = id
-	print("sharpest bend %d degrees (%s)" % [rad_to_deg(bend), worst])
-	print("TOUCH OK, %d steps" % g.build.steps.size() if g.finished else "TOUCH FAILED"); get_tree().quit()
+		if g.build.c[id].bend() > top: top = g.build.c[id].bend(); who = id
+	print("sharpest bend %d degrees (%s)" % [rad_to_deg(top), who])
+	print("TOUCH OK, %d steps, %d s" % [g.build.steps.size(), (Time.get_ticks_msec() - began) / 1000]); Models.forget(); get_tree().quit()

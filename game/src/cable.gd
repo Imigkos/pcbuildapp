@@ -30,13 +30,20 @@ var _combs: Array[Node3D] = []
 
 func setup(wires_across: int, rows: int, radius: float, gap: float, tint := Color("23292d"), tint2 := Color("f0552f"), combs := true) -> void:
 	thick = maxf(rows * gap * 0.5 + radius, 0.3)
-	_mat = ShaderMaterial.new()
-	_mat.shader = preload("res://shaders/cable.gdshader")
+	_mat = Kit.lit_material(preload("res://shaders/cable.gdshader"), false)
 	_mat.set_shader_parameter("radius", radius)
 	_mat.set_shader_parameter("tint", tint)
 	_mat.set_shader_parameter("tint2", tint2)
+	var id := "%d %d %.3f %.3f" % [wires_across, rows, radius, gap]
+	if not _shapes.has(id): _shapes[id] = _wires(wires_across, rows, gap)
+	add_child(Kit.node(_shapes[id], _mat))
+	if combs: _add_combs(wires_across, rows, gap)
+
+
+static var _shapes := {}
+static func _wires(wires_across: int, rows: int, gap: float) -> ArrayMesh:
 	var v := PackedVector3Array(); var n := PackedVector3Array(); var u := PackedVector2Array(); var ix := PackedInt32Array()
-	var rings := (N - 1) * 3; var seg := 9
+	var rings := (N - 1) * 2; var seg := 6 if wires_across * rows > 1 else 9
 	for w in wires_across:
 		for r in rows:
 			var base := v.size()
@@ -54,8 +61,10 @@ func setup(wires_across: int, rows: int, radius: float, gap: float, tint := Colo
 	arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = n; arr[Mesh.ARRAY_TEX_UV] = u; arr[Mesh.ARRAY_INDEX] = ix
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	m.custom_aabb = AABB(Vector3(-60, -40, -40), Vector3(120, 120, 120))
-	add_child(Kit.node(m, _mat))
-	if not combs: return
+	return m
+
+
+func _add_combs(wires_across: int, rows: int, gap: float) -> void:
 	# combs keep the wires side by side
 	var k := Kit.new(); var cw := wires_across * gap; var ch := rows * gap
 	k.box(Mat.BLACK, cw + 0.26, 0.12, 0.42, 0, ch / 2 + 0.05, 0, 0.05).box(Mat.BLACK, cw + 0.26, 0.12, 0.42, 0, -ch / 2 - 0.05, 0, 0.05).box(Mat.BLACK, 0.12, ch + 0.2, 0.42, cw / 2 + 0.08, 0, 0, 0.05).box(Mat.BLACK, 0.12, ch + 0.2, 0.42, -cw / 2 - 0.08, 0, 0, 0.05).box(Mat.BLACK, cw, 0.06, 0.4, 0, 0, 0)
@@ -148,7 +157,18 @@ func draw() -> void:
 		_combs[k].transform = Transform3D(Basis(_side[i], d.cross(_side[i]), d), p[i])
 
 
-func _physics_process(_dt: float) -> void:
-	if awake > 0 and visible:
-		awake -= 1
-		step(); draw()
+## Once the cable has come to rest it costs nothing.
+var _ahead := 0.0
+var still := true
+
+func _process(dt: float) -> void:
+	if awake <= 0 or not is_visible_in_tree(): still = true; return
+	still = false; _ahead = minf(_ahead + dt, 0.034)
+	while _ahead > 0.0:
+		_ahead -= 1.0 / 60.0; awake -= 1
+		var was := p.duplicate(); step()
+		var most := 0.0
+		for i in N: most = maxf(most, was[i].distance_squared_to(p[i]))
+		if most < 0.000016 and awake < 60: awake = 0; break
+	var seg := length / (N - 1); _pin(seg, clampi(int(ceil(straight / seg)), 1, 4)) # the plug end follows its plug exactly
+	draw()

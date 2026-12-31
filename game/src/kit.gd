@@ -23,12 +23,44 @@ static func mat(hex: int, rough: float, metal := 0.0, grain := SMOOTH) -> Array:
 	return [Color(((hex >> 16) & 255) / 255.0, ((hex >> 8) & 255) / 255.0, (hex & 255) / 255.0, rough), Vector2(metal, grain)]
 
 
+## Every material that is lit shares the same lamps, shadow picture and state. They are kept here so a change reaches all of them.
+static var lit: Array[ShaderMaterial] = [] ## for good
+static var lit_now: Array[ShaderMaterial] = [] ## only while the current parts exist (cables)
+static var light := {}
+
+static func lit_material(shader: Shader, for_good := true) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = shader
+	if not light.has("lamps"): light["lamps"] = lamps()
+	for k in light: m.set_shader_parameter(k, light[k])
+	(lit if for_good else lit_now).append(m)
+	return m
+
+
+## The studio as parts reflect it, blurred more in each smaller copy. Drawn by tools/make_lamps.py.
+static func lamps() -> Cubemap:
+	if light.has("lamps"): return light["lamps"]
+	var raw := FileAccess.get_file_as_bytes("res://assets/lamps.bin"); var one := raw.size() / 6; var six: Array[Image] = []
+	for i in 6: six.append(Image.create_from_data(64, 64, true, Image.FORMAT_RGBAH, raw.slice(i * one, (i + 1) * one)))
+	var c := Cubemap.new(); c.create_from_images(six); light["lamps"] = c; return c
+
+
+static func set_light(key: String, value: Variant) -> void:
+	if light.has(key) and typeof(light[key]) == typeof(value) and light[key] == value: return
+	light[key] = value
+	for m in lit: m.set_shader_parameter(key, value)
+	for m in lit_now: m.set_shader_parameter(key, value)
+
+
+static var _wall: ShaderMaterial
+
 static func solid_material() -> ShaderMaterial:
-	if _solid == null:
-		_solid = ShaderMaterial.new()
-		_solid.shader = preload("res://shaders/surface.gdshader")
-		_solid.set_shader_parameter("grain", preload("res://assets/grain.png"))
+	if _solid == null: _solid = lit_material(preload("res://shaders/surface.gdshader")); _solid.set_shader_parameter("grain", preload("res://assets/grain.png"))
 	return _solid
+
+## For wide flat faces.
+static func wall_material() -> ShaderMaterial:
+	if _wall == null: _wall = lit_material(preload("res://shaders/wall.gdshader")); _wall.set_shader_parameter("grain", preload("res://assets/grain.png"))
+	return _wall
 
 
 func add(m: Array, shape: Array, xf := Transform3D.IDENTITY) -> Kit:
@@ -86,6 +118,14 @@ func add_part(other: Kit, xf: Transform3D) -> Kit:
 	return self
 
 
+func add_mesh(m: Mesh, xf: Transform3D) -> Kit:
+	var a := m.surface_get_arrays(0); var base := _v.size()
+	_v.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)); _n.append_array(Transform3D(xf.basis, Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+	_c.append_array(a[Mesh.ARRAY_COLOR]); _u.append_array(a[Mesh.ARRAY_TEX_UV])
+	for q in a[Mesh.ARRAY_INDEX] as PackedInt32Array: _i.append(q + base)
+	return self
+
+
 func mesh() -> ArrayMesh:
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
@@ -103,12 +143,18 @@ func done_with(material: Material, shadow := false) -> MeshInstance3D:
 	return node(mesh(), material, shadow)
 
 
+## Layer 1 is what the player sees, layer 2 is what throws a shadow.
 static func node(m: Mesh, material: Material, shadow := true) -> MeshInstance3D:
 	var o := MeshInstance3D.new()
 	o.mesh = m
 	o.material_override = material
-	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	o.layers = 3 if shadow else 1
+	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	return o
+
+
+func done_wall() -> MeshInstance3D: return node(mesh(), wall_material())
 
 
 # ---------- shapes: [points, normals, triangles] ----------
@@ -194,6 +240,7 @@ static func cylinder(r: float, top: float, h: float, seg := 24, bevel := 0.0) ->
 
 
 static func torus(big: float, small: float, seg := 48, ring := 8) -> Array:
+	seg = mini(seg, 48); ring = mini(ring, 6)
 	var key := "t%.3f,%.3f,%d,%d" % [big, small, seg, ring]
 	if _cache.has(key):
 		return _cache[key]

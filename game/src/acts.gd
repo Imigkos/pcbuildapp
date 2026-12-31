@@ -1,92 +1,102 @@
 class_name Acts
 ## The things a hand can do. Each step of the build is a short list of these.
+## Everything works with a tap, or by holding a thumb still. Dragging always turns the view.
 
 class Act:
 	extends RefCounted
 	var g: Node3D ## the game
 	var hint := ""
 	var view := {} ## camera for this action only
-	var tool := "Hand"
 	var done := false
 
 	func begin() -> void: pass
 	## Jump straight to the end state, used when continuing a saved build.
 	func finish() -> void: done = true
-	func press(_at: Vector2) -> bool: return false
-	func move(_at: Vector2, _rel: Vector2) -> void: pass
+	func tap(_at: Vector2) -> void: pass
+	func hold(_at: Vector2) -> bool: return false ## a thumb that stays down; true when this action uses it
 	func release() -> void: pass
 	func tick(_dt: float) -> void: pass
 	func marks(_h: Hints) -> void: pass
 
 	func on_screen(p: Vector3) -> Vector2: return g.cam.unproject_position(p)
 
-	## Turns finger movement into movement along a path. path gives a point in space for t from 0 to 1.
-	func along(path: Callable, t: float, rel: Vector2) -> float:
-		var e := 0.04 if t < 0.95 else -0.04
-		var d := (on_screen(path.call(t + e)) - on_screen(path.call(t))) / e
-		var dir := d.normalized() if d.length() > 40 else Vector2.DOWN
-		return rel.dot(dir) / maxf(d.length(), 170.0)
-
-	func meter(h: Hints, path: Callable, t: float) -> void:
-		var a := on_screen(path.call(t)); var b := on_screen(path.call(minf(t + 0.2, 1.05)))
-		h.pushed = t; h.push_from = a; h.push_to = b if a.distance_to(b) > 12 else a + Vector2(0, 40)
-
 	static func shape_of(n: Node3D) -> AABB:
 		var out := AABB(); var first := true
 		var todo := [[n, Transform3D.IDENTITY]]
 		while not todo.is_empty():
 			var q: Array = todo.pop_back()
-			if q[0] is MeshInstance3D and (q[0] as MeshInstance3D).custom_aabb.size == Vector3.ZERO:
+			if q[0] is MeshInstance3D and not (q[0] as Node).is_in_group("halo") and (q[0] as MeshInstance3D).custom_aabb.size == Vector3.ZERO:
 				var b: AABB = q[1] * (q[0] as MeshInstance3D).mesh.get_aabb()
 				out = b if first else out.merge(b); first = false
 			for c in q[0].get_children():
 				if c is Node3D and not c is Label3D: todo.append([c, q[1] * c.transform])
 		return out
 
-	func touches(n: Node3D, box: AABB, at: Vector2, margin := 60.0) -> bool:
+	func touches(n: Node3D, box: AABB, at: Vector2, margin := 70.0) -> bool:
 		var r := Rect2(on_screen(n.global_transform * box.get_endpoint(0)), Vector2.ZERO)
 		for i in 8: r = r.expand(on_screen(n.global_transform * box.get_endpoint(i)))
 		return r.grow(margin).has_point(at)
 
 
-## Carry a part to its place, then push it home.
-class Place:
+## Something that runs by itself once it is tapped. t goes from 0 to 1.
+class Glide:
 	extends Act
+	var t := 0.0
+	var going := false
+	var secs := 0.4
+	const REACH := 190.0
+
+	func spot() -> Vector3: return Vector3.ZERO ## where to tap
+	func apply() -> void: pass
+	func ended() -> void: pass
+	func hit(at: Vector2) -> bool: return at.distance_to(on_screen(spot())) < REACH
+
+	func tap(at: Vector2) -> void:
+		if done or going: return
+		if hit(at): going = true; g.sfx.play("pick", 8, 0.25)
+		else: g.nudge()
+
+	func tick(dt: float) -> void:
+		if not going or done: return
+		t = minf(t + dt / secs, 1.0); apply(); g.moved()
+		if t >= 1.0: done = true; ended(); g.burst(spot())
+
+	func marks(h: Hints) -> void:
+		if not going: h.goal = on_screen(spot())
+
+
+## A part waits right by its slot. Tap the slot and it lines up and goes in.
+class Place:
+	extends Glide
 	var node: Node3D
 	var to: Transform3D ## where it ends up, inside its parent
 	var out := Vector3(0, 0, 12) ## it is pushed in from here
 	var side := Vector3.ZERO ## extra sideways shift that closes at the end
 	var pose := Basis.IDENTITY ## how it is held before it is lined up
-	var spot := Vector2(0.5, 0.63) ## where it waits on the screen
+	var aside := Vector2(0.5, 0.63) ## the part of the screen it waits towards
+	var apart := 0.3 ## 0 waits straight in front of the slot, 1 waits at that part of the screen
 	var clip := "snap"
 	var heavy := 0.6 ## how hard the last part pushes back, 0 to 1
-	var turns := 0 ## quarter or half turns still needed; tapping turns it once
+	var turns := 0 ## quarter or half turns still needed; tapping the part turns it once
 	var turn_by := PI / 2
 	var turn_axis := Vector3(0, 0, 1)
 	var full_turn := 4
 	var refuse := ""
 	var others: Array = [] ## wrong places: [offset, why]
-	var keep_hold := "Not all the way in yet. Keep pushing until it clicks."
 	var on_done := Callable()
+	var close_up := false ## the right and wrong places are tiny, so the nearest one counts
 
 	var box: AABB
-	var t := 0.0
-	var railed := false
-	var held := false
 	var rest: Transform3D
-	var want: Transform3D
-	var grip := Vector3.ZERO
-	var _down := Vector2.ZERO
-	var _moved := false
-	var _here := Vector2.INF
+	var from: Transform3D
+	var _clock := 0.0
+	var _ticked := false
 
 	func begin() -> void:
 		node.visible = true
 		if box.size == Vector3.ZERO: box = shape_of(node)
-		rest = Transform3D(pose * _turned(), Vector3.ZERO)
-		rest.origin = _rest_origin()
-		want = rest
-		node.transform = Transform3D(rest.basis, rest.origin + _local_dir(g.cam_basis_wanted().y) * -14.0)
+		rest.basis = pose * _turned(); rest.origin = _rest_origin()
+		node.transform = Transform3D(rest.basis, rest.origin + _local_dir(g.cam_basis_wanted().y) * -9.0)
 
 	func _parent() -> Transform3D: return (node.get_parent() as Node3D).global_transform
 	func _local_dir(v: Vector3) -> Vector3: return _parent().basis.inverse() * v
@@ -94,85 +104,60 @@ class Place:
 	func _home(k: float) -> Vector3: return to.origin + out * (1.0 - k) + side * (1.0 - smoothstep(0.72, 1.0, k))
 	func _mid() -> Vector3: return to.basis * box.get_center()
 	func path(k: float) -> Vector3: return _parent() * (_home(k) + _mid())
-
-	func _plane() -> Plane:
-		var n := (_parent().basis * out).normalized(); var f: Vector3 = g.cam_basis_wanted().z
-		if absf(n.dot(f)) < 0.3: n = f
-		return Plane(n, _parent() * (_home(0.0) + _mid()))
+	func spot() -> Vector3: return path(1.0)
+	func wrong_spot(o: Array) -> Vector3: return _parent() * (_home(1.0) + _mid() + (o[0] as Vector3))
 
 	func _rest_origin() -> Vector3:
-		var p: Vector3 = g.through_screen(spot, _plane())
-		return _parent().affine_inverse() * p - rest.basis * box.get_center()
+		var n := (_parent().basis * out).normalized(); var f: Vector3 = g.cam_basis_wanted().z
+		if absf(n.dot(f)) < 0.3: n = f
+		var near := path(0.0); var far: Vector3 = g.through_screen(aside, Plane(n, near))
+		return _parent().affine_inverse() * near.lerp(far, apart) - rest.basis * box.get_center()
 
-	func _hit(at: Vector2) -> Vector3:
-		var o: Vector3 = g.cam.project_ray_origin(at); var d: Vector3 = g.cam.project_ray_normal(at)
-		var q = _plane().intersects_ray(o, d)
-		return _parent().affine_inverse() * ((q as Vector3) if q != null else o + d * 60.0)
-
-	func press(at: Vector2) -> bool:
-		if not touches(node, box, at): return false
-		held = true; _down = at; _moved = false
-		grip = want.origin + want.basis * box.get_center() - _hit(at)
-		g.sfx.play("pick", 8, 0.25)
-		return true
-
-	func move(at: Vector2, rel: Vector2) -> void:
-		if not held or done: return
-		if at.distance_to(_down) > 24: _moved = true
-		if not railed:
-			if not _moved: return
-			var mid := _hit(at) + grip # middle of the part
-			_here = on_screen(_parent() * mid)
-			if _here.distance_to(on_screen(path(0.0))) < _reach() * 0.5:
-				if turns % full_turn != 0:
-					g.refuse(refuse); held = false; want = rest; return
-				railed = true; t = 0.0; g.sfx.play("tick", 12, 0.35)
-				want = Transform3D(to.basis, _home(0.0)); return
-			want = Transform3D(_turned(), mid - _turned() * box.get_center())
-			return
-		var m := along(path, t, rel)
-		if m > 0 and t > 0.8: m *= 1.0 - heavy * 0.8
-		if m < 0 and t <= 0.001 and rel.length() > 16:
-			railed = false; grip = Vector3.ZERO; return
-		var was := t; t = clampf(t + m, 0.0, 1.0)
-		if t > 0.75 and int(was * 16) != int(t * 16) and heavy > 0.3: g.sfx.play("tick", 6, 0.2)
-		want.origin = _home(t)
-		if t >= 1.0: _seat()
-
-	## How close is close enough: less when wrong places sit right next to the right one.
-	func _reach() -> float:
-		var r := 190.0
-		for o in others: r = minf(r, _spot_of(o).distance_to(on_screen(path(0.0))))
-		return r
-
-	func _spot_of(o: Array) -> Vector2: return on_screen(_parent() * (_home(0.0) + _mid() + (o[0] as Vector3)))
-
-	func _seat() -> void:
-		done = true; held = false; node.transform = to
-		g.sfx.play(clip, 40, 0.8)
-		if on_done.is_valid(): on_done.call()
-
-	func release() -> void:
-		if done: return
-		if held and not _moved and not railed and full_turn > 0 and refuse != "":
-			turns = (turns + 1) % full_turn; rest.basis = pose * _turned(); rest.origin = _rest_origin(); g.sfx.play("tick", 10, 0.3)
-		if held and _moved and not railed and not others.is_empty():
-			var right := _here.distance_to(on_screen(path(0.0))); var r := _reach()
-			for o in others:
-				var d := _here.distance_to(_spot_of(o))
-				if d < right and d < r: g.refuse(o[1]); held = false; want = rest; return
-			if right < r: railed = true; t = 0.0; g.sfx.play("tick", 12, 0.35); want = Transform3D(to.basis, _home(0.0))
-		held = false
-		if not railed: want = rest
-		elif t > 0.3 and keep_hold != "": g.say(keep_hold)
+	func tap(at: Vector2) -> void:
+		if going or done: return
+		var right := at.distance_to(on_screen(spot())); var on_part := touches(node, box, at, 40.0)
+		var d_part := at.distance_to(on_screen(node.global_transform * box.get_center()))
+		if refuse != "" and on_part and d_part < right:
+			turns = (turns + 1) % full_turn; rest.basis = pose * _turned(); rest.origin = _rest_origin(); g.sfx.play("tick", 10, 0.4); return
+		var near := REACH if not close_up else 260.0; var why := ""
+		for o in others:
+			var d := at.distance_to(on_screen(wrong_spot(o)))
+			if d < right and d < near: near = d; why = o[1]
+		if why != "": g.refuse(why); return
+		if right < (260.0 if close_up else REACH) or (others.is_empty() and on_part):
+			if turns % full_turn != 0: g.refuse(refuse); return
+			going = true; from = node.transform; _clock = 0.0; g.sfx.play("pick", 8, 0.3)
+		elif on_part: g.say("Now tap the place where it goes.")
+		else: g.nudge()
 
 	func tick(dt: float) -> void:
-		if not done: node.transform = node.transform.interpolate_with(want, 1.0 - exp(-dt * 18.0))
+		if done: return
+		if not going:
+			if not node.transform.is_equal_approx(rest):
+				node.transform = node.transform.interpolate_with(rest, 1.0 - exp(-dt * 14.0)); g.moved()
+				if node.position.distance_squared_to(rest.origin) < 1e-5 and node.basis.x.distance_squared_to(rest.basis.x) < 1e-6: node.transform = rest
+			return
+		# line up, slide in, meet some resistance, then snap home
+		_clock += dt; g.moved()
+		var line := 0.2; var push := 0.2; var stall := 0.16 * heavy
+		if _clock < line: node.transform = from.interpolate_with(Transform3D(to.basis, _home(0.0)), smoothstep(0.0, 1.0, _clock / line)); return
+		var k := _clock - line; var stop := 1.0 - 0.16 * heavy - 0.001
+		if k < push: t = pow(k / push, 1.5) * stop
+		elif k < push + stall:
+			t = stop
+			if not _ticked: _ticked = true; g.sfx.play("tick", 12, 0.35)
+		else: t = lerpf(stop, 1.0, (k - push - stall) / 0.05)
+		if t >= 1.0: _seat()
+		else: node.transform = Transform3D(to.basis, _home(t))
+
+	func _seat() -> void:
+		t = 1.0; done = true; node.transform = to; g.sfx.play(clip, 45, 0.85); g.burst(spot()); g.bump(_parent().basis * -out.normalized())
+		if on_done.is_valid(): on_done.call()
 
 	func marks(h: Hints) -> void:
-		h.goal = on_screen(path(1.0) if railed else path(0.0).lerp(path(1.0), 0.6))
-		if railed: meter(h, path, t)
-		elif not held: h.grab = on_screen(node.global_transform * box.get_center())
+		if going: return
+		h.goal = on_screen(spot())
+		if refuse != "" and turns % full_turn != 0: h.turn = on_screen(node.global_transform * box.get_center())
 
 	func finish() -> void:
 		done = true; node.visible = true; node.transform = to; turns = 0
@@ -185,57 +170,34 @@ class Plug:
 	var cable: Cable
 
 	func begin() -> void:
-		super.begin(); cable.visible = true; node.transform = rest; _follow(); cable.fit_length(cable.plug_at); cable.reset(); cable.awake = 60
+		super.begin(); cable.visible = true; node.transform = rest; _follow(); cable.reset(); cable.awake = 60
 
 	func _follow() -> void:
-		cable.plug_at = node.position; cable.plug_out = to.basis.z
+		cable.plug_at = node.position; cable.plug_out = to.basis.z; cable.fit_length(cable.plug_at)
 
 	func tick(dt: float) -> void:
 		var was := node.position; super.tick(dt)
-		if was.distance_squared_to(node.position) > 1e-7:
-			_follow(); cable.fit_length(cable.plug_at); cable.awake = 80
+		if was.distance_squared_to(node.position) > 1e-7: _follow(); cable.awake = 90
 
-	func _seat() -> void:
-		super._seat(); _follow(); cable.fit_length(cable.plug_at); cable.awake = 200
-
-	func finish() -> void:
-		super.finish(); cable.visible = true; _follow(); cable.fit_length(cable.plug_at); cable.reset(); cable.awake = 60
+	func _seat() -> void: super._seat(); _follow(); cable.awake = 200
+	func finish() -> void: super.finish(); cable.visible = true; _follow(); cable.reset(); cable.awake = 60
 
 
 ## Pull something off and put it aside.
 class Take:
-	extends Act
+	extends Glide
 	var node: Node3D
 	var out := Vector3(0, 0, 10)
 	var after := Callable()
 	var clip := "pick"
 	var box: AABB
-	var t := 0.0
 	var home: Vector3
-	var held := false
 
-	func begin() -> void:
-		node.visible = true; box = shape_of(node); home = node.position
-
-	func path(k: float) -> Vector3:
-		return (node.get_parent() as Node3D).global_transform * (home + out * k + node.basis * box.get_center())
-
-	func press(at: Vector2) -> bool:
-		held = touches(node, box, at, 50); return held
-
-	func move(_at: Vector2, rel: Vector2) -> void:
-		if done or not held: return
-		t = clampf(t + along(path, t, rel), 0.0, 1.0); node.position = home + out * t
-		if t > 0.8:
-			done = true; g.sfx.play(clip, 25, 0.5)
-			var tw: Tween = g.create_tween(); tw.tween_property(node, "position", home + out * 2.4, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-			tw.tween_callback(func(): node.visible = false; node.position = home)
-			if after.is_valid(): after.call()
-
-	func release() -> void: held = false
-	func marks(h: Hints) -> void:
-		if held: meter(h, path, t)
-		else: h.grab = on_screen(path(t)); h.goal = on_screen(path(1.0))
+	func begin() -> void: node.visible = true; box = shape_of(node); home = node.position; secs = 0.45
+	func spot() -> Vector3: return (node.get_parent() as Node3D).global_transform * (home + node.basis * box.get_center())
+	func hit(at: Vector2) -> bool: return super.hit(at) or touches(node, box, at, 40)
+	func apply() -> void: node.position = home + out * (t * t * 2.2)
+	func ended() -> void: g.sfx.play(clip, 25, 0.5); finish(); node.position = home
 	func finish() -> void:
 		done = true; node.visible = false
 		if after.is_valid(): after.call()
@@ -243,7 +205,7 @@ class Take:
 
 ## Turn something on a hinge: levers, covers, a drive that is pressed flat.
 class Swing:
-	extends Act
+	extends Glide
 	var node: Node3D
 	var axis := Vector3(1, 0, 0)
 	var from := 0.0
@@ -252,128 +214,88 @@ class Swing:
 	var clip := "click"
 	var heavy := 0.3
 	var on_done := Callable()
-	var t := 0.0
-	var held := false
 
 	func _pose(k: float) -> Transform3D: return Transform3D(Basis(axis, lerpf(from, to, k)), node.position)
-	func path(k: float) -> Vector3: return (node.get_parent() as Node3D).global_transform * (_pose(k) * tip)
-	func begin() -> void: node.visible = true; node.transform = _pose(0.0)
-	func press(at: Vector2) -> bool:
-		held = at.distance_to(on_screen(path(t))) < 170; return held
-	func move(_at: Vector2, rel: Vector2) -> void:
-		if done or not held: return
-		var m := along(path, t, rel); if t > 0.6 and m > 0: m *= 1.0 - heavy
-		t = clampf(t + m, 0.0, 1.0); node.transform = _pose(t)
-		if t >= 0.995:
-			done = true; node.transform = _pose(1.0); g.sfx.play(clip, 30, 0.7)
-			if on_done.is_valid(): on_done.call()
-	func release() -> void: held = false
-	func tick(dt: float) -> void:
-		if not held and not done and t > 0.0: t = maxf(t - dt * 2.0, 0.0); node.transform = _pose(t) # springs back
-	func marks(h: Hints) -> void:
-		h.goal = on_screen(path(1.0))
-		if held: meter(h, path, t)
-		else: h.grab = on_screen(path(t))
+	func spot() -> Vector3: return (node.get_parent() as Node3D).global_transform * (_pose(t) * tip)
+	func begin() -> void: node.visible = true; node.transform = _pose(0.0); secs = 0.34 + 0.3 * heavy
+	func apply() -> void: node.transform = _pose(1.0 - pow(1.0 - t, 1.0 + heavy * 2.5) if t < 1.0 else 1.0)
+	func ended() -> void: finish(); g.sfx.play(clip, 30, 0.7)
 	func finish() -> void:
 		done = true; node.visible = true; node.transform = _pose(1.0)
 		if on_done.is_valid(): on_done.call()
 
 
-## Drive screws in or out. The screwdriver goes where you drag it and turns while it sits on a screw.
+## Drive screws in or out. Hold a thumb anywhere: the screwdriver goes from screw to screw by itself, in the right order.
+## A short tap does one screw.
 class Screws:
 	extends Act
 	var list: Array = [] ## [node, seat position, outward direction]
 	var loosen := false
 	var fingers := false ## thumbscrews need no tool
-	var cross := false ## tighten a little, then the opposite one
+	var cross := false ## snug each one first, then tighten, always swapping to the opposite one
 	var first := -1 ## this one has to come first
-	var why_first := ""
 	var depth := 0.7
 	var speed := 1.5
 	var on_done := Callable()
 	var turn: Array[float] = []
+	var plan: Array = [] ## [screw, how far]
+	var at := 0
 	var held := false
-	var on := -1
-	var tip := Vector2.ZERO
-	var grip := Vector2.ZERO
+	var owed := 0 ## screws asked for with short taps
+	var _gap := 0.0
 	var _tick := 0.0
-	var _told := 0.0
 
 	func begin() -> void:
-		tool = "Fingers" if fingers else "Screwdriver"
-		turn.clear()
+		turn.clear(); plan.clear(); at = 0; owed = 0; _gap = 0.0
 		for i in list.size(): turn.append(0.0); list[i][0].visible = true; _apply(i)
-		tip = Vector2(g.view_size.x * 0.74, g.view_size.y * 0.66)
-		if not fingers: g.driver.visible = true; _driver(false)
+		if first >= 0: plan.append([first, 1.0])
+		if cross:
+			for i in list.size(): plan.append([i, 0.6])
+		for i in list.size():
+			if i != first: plan.append([i, 1.0])
+		if not fingers: g.driver.visible = true; g.driver.global_transform = _seat_of(plan[0][0], 5.0)
 
 	func _at(i: int) -> Vector3: return (list[i][0].get_parent() as Node3D).global_transform * (list[i][1] as Vector3)
-	func _out(i: int) -> Vector3: return ((list[i][0].get_parent() as Node3D).global_transform.basis * (list[i][2] as Vector3)).normalized()
 
 	func _apply(i: int) -> void:
 		var k: float = 1.0 - turn[i] if loosen else turn[i]; var o: Vector3 = list[i][2]
 		var up := Vector3.UP if absf(o.y) < 0.9 else Vector3.RIGHT
 		list[i][0].transform = Transform3D(Basis.looking_at(-o, up) * Basis(Vector3(0, 0, 1), -k * 14.0), (list[i][1] as Vector3) + o * depth * (1.0 - k))
 
-	func _driver(snap: bool) -> void:
-		var i := on if on >= 0 else 0; var o := _out(i)
-		var up := Vector3.UP if absf(o.y) < 0.9 else Vector3.RIGHT
-		var b := Basis.looking_at(-o, up)
-		var p: Vector3
-		if on >= 0: p = list[i][0].global_position + o * 0.25; b = b * Basis(Vector3(0, 0, 1), -turn[i] * 14.0 * (-1.0 if loosen else 1.0))
-		else:
-			var ro: Vector3 = g.cam.project_ray_origin(tip); var rd: Vector3 = g.cam.project_ray_normal(tip)
-			var n: Vector3 = o if absf(o.dot(g.cam.global_basis.z)) > 0.25 else g.cam.global_basis.z
-			var q = Plane(n, _at(0) + o * 1.6).intersects_ray(ro, rd); var far: float = ro.distance_to(q) if q != null else 60.0; p = ro + rd * minf(far, g.look.dist * 0.72)
-		var w := Transform3D(b, p)
-		g.driver.global_transform = w if snap else g.driver.global_transform.interpolate_with(w, 0.35)
+	## Where the screwdriver stands on a screw, or some way above it.
+	func _seat_of(i: int, up: float) -> Transform3D:
+		var n := list[i][0] as Node3D; var x := n.global_transform.orthonormalized(); return Transform3D(x.basis, x.origin + x.basis.z * (0.25 + up))
 
-	func press(at: Vector2) -> bool:
-		for i in list.size():
-			if turn[i] < 1.0 and at.distance_to(on_screen(_at(i))) < 90:
-				held = true; tip = at; grip = Vector2.ZERO; return true
-		if fingers: return false
-		var a := on_screen(g.driver.global_position); var b := on_screen(g.driver.global_transform * Vector3(0, 0, 14))
-		if Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at) < 130:
-			held = true; grip = a - at; tip = a; return true
-		return false
-
-	func move(at: Vector2, _rel: Vector2) -> void:
-		if held: tip = at + grip
-
-	func release() -> void: held = false; on = -1
+	func tap(_p: Vector2) -> void: owed = mini(owed + 1, plan.size() - at)
+	func hold(_p: Vector2) -> bool: held = true; return true
+	func release() -> void: held = false
 
 	func tick(dt: float) -> void:
 		if done: return
-		_told -= dt; on = -1
-		if held:
-			var best := 85.0
-			for i in list.size():
-				var d := tip.distance_to(on_screen(_at(i)))
-				if turn[i] < 1.0 and d < best: best = d; on = i
-		if on >= 0:
-			var limit := 1.0
-			if first >= 0 and on != first and turn[first] < 1.0:
-				limit = 0.0
-				if _told <= 0: g.refuse(why_first); _told = 2.5
-			if cross:
-				limit = minf(1.0, turn.min() + 0.34)
-				if turn[on] >= limit and limit < 1.0 and _told <= 0: g.say("Enough on this one for now. Swap to the opposite screw."); g.sfx.play("tick", 15, 0.4); _told = 2.0
-			if turn[on] < limit:
-				turn[on] = minf(turn[on] + dt * speed * (1.0 if turn[on] < 0.8 else 0.55), limit); _apply(on); _tick += dt
-				if _tick > 0.075: _tick = 0; g.sfx.play("tick", 5, 0.15 + 0.3 * turn[on])
-				if turn[on] >= 1.0:
-					g.sfx.play("click", 28, 0.7)
-					if loosen: list[on][0].visible = false
-		if not fingers: _driver(false)
-		if turn.min() >= 1.0:
+		var i: int = plan[at][0]; var upto: float = plan[at][1]; var work := held or owed > 0
+		if _gap > 0.0 or not work:
+			if work: _gap -= dt
+			if not fingers:
+				var w := _seat_of(i, 0.0 if _gap < 0.09 and work else 1.4)
+				if not g.driver.global_transform.is_equal_approx(w): g.driver.global_transform = g.driver.global_transform.interpolate_with(w, 1.0 - exp(-dt * 26.0)); g.moved()
+			return
+		turn[i] = minf(turn[i] + dt * speed * 1.7, upto); _apply(i); _tick += dt; g.moved()
+		if not fingers: g.driver.global_transform = _seat_of(i, 0.0)
+		if _tick > 0.06: _tick = 0; g.sfx.play("tick", 5, 0.15 + 0.3 * turn[i])
+		if turn[i] < upto: return
+		if turn[i] >= 1.0:
+			g.sfx.play("click", 28, 0.7); g.burst(_at(i), 0.6)
+			if loosen: list[i][0].visible = false
+		else: g.sfx.play("tick", 14, 0.4)
+		owed = maxi(owed - 1, 0); at += 1; _gap = 0.17
+		if at >= plan.size():
 			done = true; g.driver.visible = false
 			if on_done.is_valid(): on_done.call()
 
 	func marks(h: Hints) -> void:
 		for i in list.size():
-			if turn[i] < 1.0 and i != on and (first < 0 or turn[first] >= 1.0 or i == first): h.dots.append(on_screen(_at(i)))
-		if on >= 0: h.dial = on_screen(_at(on)); h.dial_t = turn[on]
-		elif not held and not fingers: h.grab = on_screen(g.driver.global_transform * Vector3(0, 0, 11))
+			if turn[i] < 1.0 and i != plan[at][0]: h.dots.append(on_screen(_at(i)))
+		h.dial = on_screen(_at(plan[at][0])); h.dial_t = turn[plan[at][0]]
 
 	func finish() -> void:
 		done = true; turn.clear(); g.driver.visible = false
@@ -383,30 +305,19 @@ class Screws:
 
 ## Peel protective film off.
 class Peel:
-	extends Act
+	extends Glide
 	var node: MeshInstance3D
 	var size := Vector2(4.4, 4.4)
 	var on_done := Callable()
-	var t := 0.0
-	var held := false
 	var _n := 0.0
 
-	func path(k: float) -> Vector3: return node.global_transform * Vector3(size.x * 0.5 - 0.2 - k * size.x * 1.5, 0, 0.3 + sin(k * PI) * 1.2)
-	func _apply() -> void: (node.material_override as ShaderMaterial).set_shader_parameter("p", t)
-	func begin() -> void: node.visible = true; t = 0.0; _apply()
-	func press(at: Vector2) -> bool: held = at.distance_to(on_screen(path(t))) < 170; return held
-	func move(_at: Vector2, rel: Vector2) -> void:
-		if done or not held: return
-		var was := t; t = clampf(t + along(path, t, rel) * 0.8, 0.0, 1.0); _apply(); _n += absf(t - was)
-		if _n > 0.06: _n = 0; g.sfx.play("peel", 5, 0.2)
-		if t >= 0.97:
-			done = true; g.sfx.play("pick", 20, 0.4); node.visible = false
-			if on_done.is_valid(): on_done.call()
-	func release() -> void: held = false
-	func marks(h: Hints) -> void:
-		h.goal = on_screen(path(1.0))
-		if held: meter(h, path, t)
-		else: h.grab = on_screen(path(t))
+	func spot() -> Vector3: return node.global_transform * Vector3(size.x * 0.5 - 0.2, 0, 0.3)
+	func apply() -> void:
+		(node.material_override as ShaderMaterial).set_shader_parameter("p", t * t * (3.0 - 2.0 * t)); _n += 1.0
+		if _n > 6.0 and going: _n = 0; g.sfx.play("peel", 5, 0.25)
+	func begin() -> void: node.visible = true; t = 0.0; secs = 0.75; apply()
+	func hit(at: Vector2) -> bool: return super.hit(at) or at.distance_to(on_screen(node.global_position)) < REACH
+	func ended() -> void: g.sfx.play("pick", 20, 0.4); finish()
 	func finish() -> void:
 		done = true; node.visible = false
 		if on_done.is_valid(): on_done.call()
@@ -420,56 +331,54 @@ class Paste:
 	var amount := 0.0
 	var held := false
 
-	func begin() -> void: tool = "Thermal paste"; blob.visible = true; tube.visible = true; _apply()
+	func begin() -> void: blob.visible = true; tube.visible = true; _apply()
 	func _apply() -> void:
 		var r := 0.12 + pow(amount, 0.5) * 0.62; blob.scale = Vector3(r, r, r * 0.42)
 		(tube.get_node("Plunger") as Node3D).position.z = -amount * 1.6
-	func press(at: Vector2) -> bool:
-		held = at.distance_to(on_screen(blob.global_position)) < 260 or touches(tube, shape_of(tube), at); return held
+	func hold(_at: Vector2) -> bool: held = true; return true
+	func tap(_at: Vector2) -> void: g.say("Hold your thumb down to squeeze. Let go at the green mark.")
 	func tick(dt: float) -> void:
-		if held and not done: amount = minf(amount + dt * 0.42, 1.4); _apply()
+		if held and not done: amount = minf(amount + dt * 0.42, 1.4); _apply(); g.moved()
 	func release() -> void:
 		if not held: return
 		held = false
 		if amount < 0.32: g.say("A little more. Aim for the size of a pea.")
 		elif amount > 0.85: g.refuse("That’s too much. It would squeeze out over the edges, so you wipe it off and try again."); amount = 0.0; _apply()
-		else: done = true; tube.visible = false; g.sfx.play("click", 15, 0.4); g.say("Just right. The cooler will spread it.")
+		else: done = true; tube.visible = false; g.sfx.play("click", 15, 0.4); g.burst(blob.global_position); g.say("Just right. The cooler will spread it.")
 	func marks(h: Hints) -> void:
 		h.level = amount / 1.2; h.level_ok = Vector2(0.32, 0.85) / 1.2
-		if not held: h.grab = on_screen(blob.global_position)
+		if not held: h.goal = on_screen(blob.global_position)
 	func finish() -> void: done = true; amount = 0.5; blob.visible = true; _apply(); tube.visible = false
 
 
-## Press down on spots, one after another, each with its click.
+## Press down on spots, one tap each, each with its click.
 class Press:
 	extends Act
 	var parent: Node3D
 	var spots: Array[Vector3] = []
 	var each := Callable() ## called with the number of the spot and how far it is pressed
 	var hit: Array[float] = []
-	var on := -1
+	var on := {}
 	var clip := "snap"
 	func begin() -> void:
 		hit.clear()
 		for i in spots.size(): hit.append(0.0); each.call(i, 0.0)
-	func press(at: Vector2) -> bool:
+	func tap(at: Vector2) -> void:
+		var best := 230.0; var k := -1
 		for i in spots.size():
-			if hit[i] < 1.0 and at.distance_to(on_screen(parent.global_transform * spots[i])) < 130: on = i; return true
-		return false
-	func release() -> void:
-		if on >= 0 and hit[on] < 1.0: g.say("Press a little longer, until it clicks.")
-		on = -1
+			var d := at.distance_to(on_screen(parent.global_transform * spots[i]))
+			if not on.has(i) and d < best: best = d; k = i
+		if k >= 0: on[k] = true; g.sfx.play("tick", 8, 0.3)
+		else: g.nudge()
 	func tick(dt: float) -> void:
-		for i in hit.size():
-			if i == on:
-				hit[i] = minf(hit[i] + dt * 2.4, 1.0); each.call(i, hit[i])
-				if hit[i] >= 1.0: g.sfx.play(clip, 40, 0.8); on = -1
-			elif hit[i] < 1.0 and hit[i] > 0.0: hit[i] = maxf(hit[i] - dt * 4.0, 0.0); each.call(i, hit[i])
+		for i in on:
+			if hit[i] < 1.0:
+				hit[i] = minf(hit[i] + dt * 5.0, 1.0); each.call(i, hit[i]); g.moved()
+				if hit[i] >= 1.0: g.sfx.play(clip, 40, 0.8); g.burst(parent.global_transform * spots[i])
 		if hit.min() >= 1.0: done = true
 	func marks(h: Hints) -> void:
 		for i in spots.size():
-			if hit[i] < 1.0: h.dots.append(on_screen(parent.global_transform * spots[i]))
-		if on >= 0: h.dial = on_screen(parent.global_transform * spots[on]); h.dial_t = hit[on]
+			if not on.has(i): h.dots.append(on_screen(parent.global_transform * spots[i]))
 	func finish() -> void:
 		done = true
 		for i in spots.size(): each.call(i, 1.0)
@@ -481,12 +390,14 @@ class Tap:
 	var parent: Node3D
 	var spots: Array = [] ## [position, what happens]
 	var at_end := Callable()
-	func press(at: Vector2) -> bool:
+	func tap(at: Vector2) -> void:
+		var best := 200.0; var it: Array = []
 		for s in spots:
-			if at.distance_to(on_screen(parent.global_transform * (s[0] as Vector3))) < 120:
-				if (s[1] as Callable).call(): done = true
-				return true
-		return false
+			var d := at.distance_to(on_screen(parent.global_transform * (s[0] as Vector3)))
+			if d < best: best = d; it = s
+		if it.is_empty(): g.nudge(); return
+		g.moved(); g.burst(parent.global_transform * (it[0] as Vector3), 0.6)
+		if (it[1] as Callable).call(): done = true
 	func marks(h: Hints) -> void:
 		for s in spots: h.dots.append(on_screen(parent.global_transform * (s[0] as Vector3)))
 	func finish() -> void:
@@ -501,7 +412,7 @@ class Show:
 	var secs := 1.0
 	var t := 0.0
 	func tick(dt: float) -> void:
-		t = minf(t + dt / secs, 1.0); play.call(smoothstep(0.0, 1.0, t))
+		t = minf(t + dt / secs, 1.0); play.call(smoothstep(0.0, 1.0, t)); g.moved()
 		if t >= 1.0: done = true
 	func finish() -> void: done = true; play.call(1.0)
 
@@ -511,7 +422,7 @@ class Page:
 	extends Act
 	var open := Callable()
 	var end := Callable()
-	func begin() -> void: tool = "Monitor"; open.call(self)
+	func begin() -> void: open.call(self)
 	func finish() -> void:
 		done = true
 		if end.is_valid(): end.call()
