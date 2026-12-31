@@ -59,7 +59,7 @@ func _change(role: String, pick: Dictionary) -> bool:
 	s.offers[0] = j; w.open(); w.client(j); await w._accept(j); w.start(j); await _wait(3)
 	if not g.act is Faults.Boot: return _fail("not at the first start")
 	g.replace_part(); await _wait(2); (g.page.find_child(role, true, false) as Control).get_meta("tap").call()
-	if role != "paste": (g.page.find_child(pick[role], true, false) as Control).get_meta("tap").call(); _press("Go")
+	if role != "paste": (g.page.find_child(pick[role], true, false) as Control).get_meta("tap").call(); await _wait(2); _press("Choose"); await _wait(2); _press("Go")
 	await _wait(2)
 	var n := 0
 	while not (g.act is Faults.Boot):
@@ -83,7 +83,9 @@ func _change(role: String, pick: Dictionary) -> bool:
 	_press("Go"); await _wait(2); return true
 
 
-func _shot(where: String, name: String) -> void: await _wait(8); get_viewport().get_texture().get_image().save_png("%s/%s.png" % [where, name])
+## Drawing is slow without a graphics chip, so only the last frames before a picture are drawn. Needs --fixed-fps 60.
+func _shot(where: String, name: String) -> void:
+	RenderingServer.render_loop_enabled = true; g.moved(); await _wait(5); get_viewport().get_texture().get_image().save_png("%s/%s.png" % [where, name]); RenderingServer.render_loop_enabled = false; print("shot ", name)
 
 func _pages(where: String) -> void:
 	seed(7); _fresh(); await _wait(3); await _shot(where, "front"); w.open(); await _shot(where, "workshop0"); var s: Shop = w.shop

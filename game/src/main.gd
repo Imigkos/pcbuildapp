@@ -76,7 +76,7 @@ func _ready() -> void:
 	front_page()
 	print("front page ready in %d ms" % (Time.get_ticks_msec() - t0))
 	if not OS.has_feature("mobile"):
-		if OS.get_environment("SHOT") != "" or OS.get_environment("TOUCH") != "":
+		if OS.get_environment("SHOT") + OS.get_environment("TOUCH") + OS.get_environment("SHOP") != "":
 			var t: Node = preload("res://src/tryshop.gd").new() if OS.get_environment("TOUCH") == "shop" or OS.get_environment("SHOP") != "" else preload("res://src/tryout.gd").new(); t.g = self; add_child(t)
 
 

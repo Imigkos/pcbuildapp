@@ -70,7 +70,9 @@ static func any_pc() -> Dictionary:
 		b.board = Parts.LIST.board.keys().filter(func(q): return Parts.LIST.board[q].socket == Parts.LIST.cpu[b.cpu].socket).pick_random()
 		b.ram = Parts.LIST.ram.keys().filter(func(q): return Parts.LIST.ram[q].ddr == Parts.LIST.board[b.board].ddr).pick_random()
 		for r in Parts.ROLES: if not r in ["cpu", "board", "ram"]: b[r] = Parts.LIST[r].keys().pick_random()
-		if Parts.check(b).is_empty() and Perf.of(b).stop == "": return b
+		if not Parts.check(b).is_empty(): continue
+		var p := Perf.of(b)
+		if p.stop == "" and not p.slowed: return b
 	return Parts.samples().pick_random().duplicate()
 
 
@@ -211,7 +213,7 @@ func judge(j: Dictionary, left_wrong: Array) -> Dictionary:
 			if p.noise > j.need.noise: bad.call(1, "It’s too loud for a bedroom: %d dB instead of %d." % [roundi(p.noise), j.need.noise])
 			else: o.lines.append("It’s quiet enough to sleep next to.")
 	if left_wrong.is_empty() and p.stop != "": bad.call(3, {"heat": "It overheats and switches off in games.", "power": "The power supply gives up in games.", "black": "The picture goes black in games.", "blue": "It crashes with an error screen."}.get(p.stop, "It doesn’t get through a game."))
-	elif left_wrong.is_empty() and p.slowed: bad.call(1, "It gets so hot that it slows itself down.")
+	elif left_wrong.is_empty() and p.slowed and not (j.kind != "build" and Perf.of(j.was).slowed): bad.call(1, "It gets so hot that it slows itself down.")
 	# parts that weren't needed go on your shelf, and the client doesn't pay for them
 	var extra: Array = j.bought.filter(func(q): return not q.needed and q.eur > 0)
 	for q in extra: o.back += q.eur - q.you; o.lines.append("%s wasn’t the problem. You pay for it yourself and keep the old one as a spare." % ("The paste" if q.role == "paste" else "The old " + Parts.TITLES.get(q.role, "part").to_lower()))

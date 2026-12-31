@@ -189,25 +189,14 @@ func choose(j: Dictionary, pick: Dictionary, checked := false) -> void:
 	if checked and not bad: _pair(v, "About", "%d points%s" % [Shop.score(pick), ", %d dB" % roundi(Perf.of(pick).noise) if j.need.has("noise") else ""], PALE, 46)
 	var list := Screens._scroll(v)
 	for r in Parts.ROLES:
-		var mine := found.filter(func(q): return q[0] == r); var worst := mine.any(func(q): return q[1])
-		Screens._row(g, list, r, "%s  ·  €%d" % [Parts.TITLES[r], Shop.price(r, pick[r])], Models.brand(pick[r]), Parts.spec(r, pick[r]), "\n".join(PackedStringArray(mine.map(func(q): return q[2]))), Screens.BAD if worst else Screens.WARN, false,
-			func(): options(pick, r, j.budget - sum + Shop.price(r, pick[r]), Parts.TITLES[r], func(id): var q := pick.duplicate(); q[r] = id; choose(j, q), func(): choose(j, pick)))
+		var mine := found.filter(func(q): return q[0] == r); var worst := mine.any(func(q): return q[1]); var n := Parts.fans_in(pick) if r == "fan" else 1; var eur := Shop.price(r, pick[r]) * n
+		var body := Screens._card(g, list, r, false, func(): Catalog.open(g, r, pick[r], func(id): var q := pick.duplicate(); if id != "": q[r] = id; choose(j, q), {"budget": (j.budget - sum + eur) / n, "pick": pick, "words": "€%d of €%d left for this." % [maxi(j.budget - sum + eur, 0), j.budget]}))
+		var top := Catalog.head(g, body, r, pick[r], Parts.TITLES[r] + ("  ·  %d of them" % n if n > 1 else ""), Catalog.money(eur))
+		if not mine.is_empty(): _text(top, 34, 600, Screens.BAD if worst else Screens.WARN, "\n".join(PackedStringArray(mine.map(func(q): return q[2]))))
 	if checked and not bad and not over: Screens._button(g, v, "Go", "Buy them for €%d" % sum, true, func():
 		j.pick = pick.duplicate(); j.was = pick.duplicate(); j.bought = [{"role": "all", "id": "", "eur": sum, "you": 0, "needed": true, "old": ""}]; j.step = 0; shop.save(); g.sfx.play("thunk", 30, 0.8); start(j))
 	else: Screens._button(g, v, "Go", "Too expensive for %s" % j.who if over else "Check that it fits", true, func(): choose(j, pick, true))
 	Screens._button(g, v, "Back", "Back", false, func(): show_job(j))
-
-
-## A list of parts for one role. budget below 0: no limit. The prices beyond it are marked but can still be chosen.
-func options(pick: Dictionary, role: String, budget: int, words: String, chosen: Callable, back: Callable) -> void:
-	var v := Screens._sheet(g); _text(v, 60, 700, PALE, words); var list := Screens._scroll(v)
-	if budget >= 0: _text(v, 40, 600, GOLD, "€%d left to spend" % budget)
-	v.move_child(list.get_parent(), v.get_child_count() - 1)
-	var ids: Array = Parts.LIST[role].keys(); ids.sort_custom(func(a, b): return Shop.price(role, a) < Shop.price(role, b))
-	for id in ids:
-		var eur := Shop.price(role, id); var free: bool = not g.job.is_empty() and shop.spare(role, id)
-		Screens._row(g, list, id, "Yours, from the shelf" if free else "€%d" % eur, Models.brand(id), Parts.spec(role, id), "Over the budget" if budget >= 0 and eur > budget and not free else "", Screens.WARN, id == pick[role], func(): chosen.call(id))
-	Screens._button(g, v, "Back", "Back", false, back)
 
 
 # ---------- at the bench ----------
@@ -253,9 +242,10 @@ func replace_part() -> void:
 	var j: Dictionary = g.job; var v := Screens._sheet(g); _text(v, 64, 700, PALE, "Which part do you want to replace?")
 	if not j.is_empty(): _pair(v, "Left to spend", "€%d" % maxi(Shop.left(j), 0), GOLD); _pair(v, "Your own money", "€%d" % shop.money, GREEN)
 	var list := Screens._scroll(v)
-	for r in Shop.SWAPS:
-		Screens._row(g, list, r, "", _title(r), Models.brand(Parts.pick[r]), "", GREY, false, func(): replace(r))
-	Screens._row(g, list, "paste", "€%d" % Shop.PASTE_COST, "Fresh paste for the cooler", "Take the cooler off, clean it and put it back on.", "", GREY, false, func(): replace("paste"))
+	for q in shop.shelf if not j.is_empty() else []:
+		if Shop.why_not(j.pick, q[0], q[1]) == "": Catalog.head(g, Screens._card(g, list, "Spare" + q[0], true, func(): _confirm(j, q[0], q[1], func(id): _begin_fit(q[0], id))), q[0], q[1], "A spare from your shelf", "free", GREEN)
+	for r in Shop.SWAPS: Catalog.head(g, Screens._card(g, list, r, false, func(): replace(r)), r, Parts.pick[r], _title(r), "")
+	var c := Screens._card(g, list, "paste", false, func(): replace("paste")); _pair(c, "Fresh paste for the cooler", "€%d" % Shop.PASTE_COST); _text(c, 34, 500, GREY, "Take the cooler off, clean it and put it back on.")
 	Screens._button(g, v, "Back", "Back", false, func(): g.close_page())
 
 ## Buy a part for the PC on the bench. done gets its id, or "" when nothing was bought.
@@ -265,7 +255,11 @@ func buy(role: String, done: Callable) -> void:
 		if j.is_empty() or shop.buy(j, role, given, Shop.PASTE_COST if role == "paste" else Shop.price(role, given)): g.close_page(); done.call(given)
 		else: _refuse("That costs more than there is left, and you can’t pay the rest yourself.")
 		return
-	options(Parts.pick, role, maxi(Shop.left(j), 0), "Buy a new " + _title(role).to_lower() if role != "ram" else "Buy new memory", func(id: String): _confirm(j, role, id, done), func(): g.close_page(); done.call(""))
+	var left := maxi(Shop.left(j), 0)
+	Catalog.open(g, role, given, func(id: String):
+		if id == "": g.close_page(); done.call("")
+		else: _confirm(j, role, id, done),
+		{"budget": left + shop.money, "fits": true, "pick": j.pick, "title": "New memory" if role == "ram" else "A new " + _title(role).to_lower(), "words": "€%d left from %s. Anything above that comes out of your own €%d." % [left, j.who, shop.money], "button": "Take this one"})
 
 func _refuse(t: String) -> void:
 	g.sfx.play("no", 60, 0.6); var old := g.page.find_child("Why", true, false) as Label
@@ -290,11 +284,15 @@ func _confirm(j: Dictionary, role: String, id: String, done: Callable) -> void:
 func replace(role: String) -> void:
 	buy(role, func(id: String):
 		if id == "": g.buttons(); return
-		var j: Dictionary = g.job if not g.job.is_empty() else {"pick": Parts.pick.duplicate(), "made": g.faults.made, "broken": g.faults.broken, "kind": "hunt", "route": [], "ran": false}
-		j.fit = {"role": role, "id": id, "out": false}; j.ran = false
-		if g.job.is_empty(): spare_time = j
-		else: shop.save()
-		_fit(j))
+		_begin_fit(role, id))
+
+
+func _begin_fit(role: String, id: String) -> void:
+	var j: Dictionary = g.job if not g.job.is_empty() else {"pick": Parts.pick.duplicate(), "made": g.faults.made, "broken": g.faults.broken, "kind": "hunt", "route": [], "ran": false}
+	j.fit = {"role": role, "id": id, "out": false}; j.ran = false
+	if g.job.is_empty(): spare_time = j
+	else: shop.save()
+	_fit(j)
 
 
 func _fit(j: Dictionary) -> void:
@@ -352,7 +350,7 @@ func _snapshot(j: Dictionary) -> void:
 	Parts.apply(j.pick); g.faults.made = j.made; g.faults.broken = {}; g.act = null; g.index = -1; g._reset_parts(); g.show_case(); g._skip_to(g.build.steps.size()); g.to_case(1.0); g._power_now(0.0); g.see(true)
 	for n in 60:
 		for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
-	g.moved(); var eye := SubViewport.new(); eye.size = Vector2i(460, 520); eye.world_3d = g.get_viewport().find_world_3d(); eye.msaa_3d = Viewport.MSAA_4X; eye.render_target_update_mode = SubViewport.UPDATE_ALWAYS; eye.positional_shadow_atlas_size = 0; g.add_child(eye)
+	RenderingServer.render_loop_enabled = true; g.moved(); var eye := SubViewport.new(); eye.size = Vector2i(460, 520); eye.world_3d = g.get_viewport().find_world_3d(); eye.msaa_3d = Viewport.MSAA_4X; eye.render_target_update_mode = SubViewport.UPDATE_ALWAYS; eye.positional_shadow_atlas_size = 0; g.add_child(eye)
 	var c := Camera3D.new(); c.fov = 26; c.near = 2.5; c.far = 420; c.keep_aspect = Camera3D.KEEP_WIDTH; c.cull_mask = 1; eye.add_child(c); var w: Dictionary = g.whole(); w.dist = 136.0; w.yaw = 0.55; c.transform = g._pose(w); c.current = true
 	for n in 5: await g.get_tree().process_frame
 	await RenderingServer.frame_post_draw
