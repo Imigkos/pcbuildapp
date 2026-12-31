@@ -111,7 +111,7 @@ static func halo(big: float, reach: float, xf: Transform3D, w := 0.0) -> MeshIns
 static var _made := {}
 static func forget() -> void:
 	for k in _made: _made[k].free()
-	_made.clear(); _fan.clear(); _ram.clear(); Kit.lit.clear(); Kit.lit_now.clear(); Kit.light.clear(); Kit._solid = null; Kit._wall = null; _glow = null; _halo = null; Cable._shapes.clear()
+	_made.clear(); _fan.clear(); _ram.clear(); Kit._made.clear(); Kit.lit.clear(); Kit.lit_now.clear(); Kit.light.clear(); Kit._solid = null; Kit._wall = null; _glow = null; _halo = null; Cable._shapes.clear()
 ## Other parts were chosen, so the big ones have to be worked out again.
 static func unmake() -> void:
 	for k in _made: _made[k].free()
