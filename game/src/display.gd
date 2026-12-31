@@ -198,6 +198,10 @@ func _desk() -> void:
 		say(icons[i][1], r.position.x - 20, r.position.y + 122, 25, Color.WHITE, 600, HORIZONTAL_ALIGNMENT_CENTER, 190)
 	draw_rect(Rect2(0, 488, 960, 52), Color(0.05, 0.08, 0.11, 0.92)); _logo(Vector2(480, 514), 17.0); say(Time.get_time_string_from_system().left(5), 836, 523, 26, INK, 600, HORIZONTAL_ALIGNMENT_RIGHT, 100)
 	if d.get("warn", "") != "": panel(Rect2(560, 372, 384, 104), Color("2a1d1a"), 10, HOT); say("Drive is failing", 580, 408, 26, HOT, 700); say("Copy your files off it now.", 580, 446, 24, INK)
+	if d.has("crash"):
+		panel(Rect2(230, 150, 640, 210), Color("eef1f3"), 10); draw_rect(Rect2(230, 160, 640, 44), Color("d5dbe0")); say(Models.name_of("bench")[1], 254, 192, 26, Color("26313a"), 700)
+		draw_circle(Vector2(284, 268), 26, Color("d23b2b")); draw_line(Vector2(274, 258), Vector2(294, 278), Color.WHITE, 5, true); draw_line(Vector2(294, 258), Vector2(274, 278), Color.WHITE, 5, true)
+		say("The program stopped working.", 334, 262, 29, Color("26313a"), 600); say("Memory could not be read. " + str(d.crash), 334, 302, 25, Color("4b5a65"))
 	if open != "": _window()
 	pointer()
 
@@ -248,7 +252,7 @@ func _graph(r: Rect2) -> void:
 func _blue() -> void:
 	fill(Color("1456a8")); say("Something went wrong", 70, 150, 64, Color.WHITE, 700)
 	say_box("Your PC ran into a problem it can’t recover from. It is collecting details and has to start again.", 70, 214, 800, 30, Color("dcebff"))
-	say("%d %% done" % mini(int(t * 23.0), 100), 70, 340, 34, Color.WHITE, 600); say("Stop code:", 70, 440, 28, Color("b9d4f5")); typed("MEMORY_MANAGEMENT", 230, 440, 32, Color.WHITE)
+	say("%d %% done" % mini(int(t * 23.0), 100), 70, 340, 34, Color.WHITE, 600); say("Stop code:", 70, 440, 28, Color("b9d4f5")); typed(d.get("code", ""), 230, 440, 30, Color.WHITE)
 
 
 ## Coloured blocks and torn strips, from a card whose memory is failing. They stay put for a moment, then jump.

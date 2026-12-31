@@ -17,6 +17,7 @@ const KINDS := {
 }
 
 const M := preload("res://src/models.gd")
+const ERRORS := ["MEMORY_MANAGEMENT", "PAGE_FAULT_IN_NONPAGED_AREA", "0xc0000005"] ## what bad memory looks like: two stop screens and a program that falls over
 const LIGHTS := ["CPU", "DRAM", "VGA", "BOOT"]
 const LIGHT_COLOURS := [Color(1.0, 0.16, 0.1), Color(1.0, 0.72, 0.1), Color(0.95, 0.97, 1.0), Color(0.25, 1.0, 0.4)]
 
@@ -44,12 +45,12 @@ func setup(game: Node3D) -> void:
 			var v: Dictionary = a.view if not a.view.is_empty() else s.view
 			if a is Acts.Place: homes[id] = [a.node.get_parent(), a.to.origin, v]
 	var S := M.SOCKET; var rig: Node3D = g.rig
-	homes["cpufan"][2] = b.view(Vector3(-6.5, 34.0, -5), 0.25, 0.42, 46)
+	homes["cpufan"][2] = b.view(Vector3(-9.6, 33.0, -6), 0.16, -0.32, 44) if Parts.liquid() else b.view(Vector3(-6.5, 34.0, -5), 0.25, 0.42, 46)
 	homes["ram"] = [rig, Vector3(0.65, M.SLOT_Y + 3.0, b.z(4)), b.view(Vector3(0.8, 25.5, -6), 0.62, 0.34, 40)]
 	homes["cooler"] = [rig, Vector3(S.x, S.y - 1.0, b.z(2)), b.view(Vector3(-7, 25, 0), 0.75, 0.10, 64)]
 	edge = Kit.new().box(Kit.mat(0x2f7fd0, 0.25), 5.4, 5.6, 0.05, S.x, S.y + 0.3, b.z(1.02)).box(Mat.CORAL, 1.2, 0.9, 0.06, S.x + 1.6, S.y + 3.4, b.z(1.02)).done(); edge.visible = false; rig.add_child(edge)
 	looks["cooler"] = b.view(Vector3(S.x + 0.4, S.y + 1.4, b.z(1.0)), 0.30, 0.95, 17)
-	looks["cpufan"] = b.view(Vector3(-9.4, 34.2, -7.6), 0.16, 0.33, 24)
+	looks["cpufan"] = b.view(Vector3(-9.6, 34.0, -7), 0.16, -0.30, 27) if Parts.liquid() else b.view(Vector3(-9.4, 34.2, -7.6), 0.16, 0.33, 24)
 	homes["rear"][2] = b.view(Vector3(-14.6, 20.4, -7.5), -0.02, 0.42, 40)
 	for i in [1, 2]:
 		if homes.has("fan%d" % i): homes["fan%d" % i][2] = b.view(Vector3(-3.0, M.BOARD_LOW + 2.0, -7), 0.0, 0.16, 36)
@@ -198,7 +199,12 @@ func verdict(o: Dictionary) -> Dictionary:
 	match o.stop:
 		"heat": return {"stage": 3, "see": "The screen went black and the whole PC switched off. The last thing it showed was a processor above 110 °C.", "means": "At about 115 °C a processor cuts the power to save itself. Its heat isn’t getting away. Look at the cooler: its fan, its plug, and what’s under it."}
 		"power": return {"stage": 3, "see": "Off in a split second, as if somebody pulled the plug. Nothing was too hot.", "means": "It happens when the parts draw the most power, about %d W here. The supply gives %d W on paper. " % [o.watts, o.supply] + ("That’s too little for these parts." if o.watts > o.supply else "So it’s worn out, and needs replacing.")}
-		"blue": return {"stage": 3, "see": "A stop screen. Its code is MEMORY_MANAGEMENT.", "means": "The code names the memory. If it comes back at other moments too, a stick is bad. For real you’d test one stick at a time."}
+		"blue":
+			var why := "Bad memory shows a different error each time, at a different moment. Run it again and compare. For real you’d then test one stick at a time."
+			match o.get("error", 0):
+				0: return {"stage": 3, "see": "A stop screen. Its code is %s." % ERRORS[0], "means": "The code names the memory. " + why}
+				1: return {"stage": 3, "see": "A stop screen. Its code is %s." % ERRORS[1], "means": "The PC looked for something in its memory and it wasn’t there. " + why}
+			return {"stage": 3, "see": "The benchmark closed itself with an error. The desktop is still there.", "means": "One program fell over: it read something wrong from memory. Heat was fine. " + why}
 		"black": return {"stage": 3, "see": "Coloured blocks all over the picture, then no signal. The PC itself is still running." if broken.get("gpu") == "artifacts" else "The picture froze, then no signal. The PC itself is still running.", "means": "The PC runs on without a picture, and heat and power were fine. The graphics card itself is failing."}
 	if o.get("igpu", false): return {"stage": 3, "see": "It finished, but at %d frames per second. The graphics card did nothing." % o.fps, "means": "The picture comes from the small graphics built into the processor. The monitor hangs on the board and not on the card."}
 	var well := Perf.of(Parts.pick) # what the same parts do with nothing wrong
@@ -314,6 +320,7 @@ class Boot:
 	var fast := false ## the memory's profile is on
 	var last_end := "" ## how it stopped the last time
 	var result := {}
+	var error := randi() % 3 ## bad memory never fails the same way twice in a row
 	var aside := false ## looking at the PC while the benchmark runs
 	var beat := 0 ## how far this start has come
 
@@ -398,6 +405,7 @@ class Boot:
 	func _start_bench() -> void:
 		helped = false; result = f.perf(); result["fast"] = fast
 		if not fast: result.score = int(result.score * 0.95); result.fps = int(result.fps * 0.95)
+		if result.stop == "blue": error = (error + 1 + randi() % 2) % 3; result["error"] = error; result.stop_at = randf_range(5.0, 24.0)
 		m.show_page("bench", result); state = "bench"; clock = 0.0; aside = false; _to_monitor(); say("Full load on everything. Watch the heat and the frames per second."); g.buttons()
 
 	func _benching() -> void:
@@ -414,7 +422,10 @@ class Boot:
 		last_end = result.stop; s = f.verdict(result); m.display.flaw = 0.0; if aside: _flip()
 		match result.stop:
 			"heat", "power": g.sfx.play("cut", 60, 0.8); g.power_to(0.0, 0.12); m.show_page("nosignal"); g.rush = 0.0
-			"blue": g.sfx.play("no", 40, 0.5); m.show_page("blue"); g.rush = 0.1
+			"blue":
+				g.sfx.play("no", 40, 0.5); g.rush = 0.1
+				if error < 2: m.show_page("blue", {"code": ERRORS[error]})
+				else: m.show_page("desk", {"crash": ERRORS[2]})
 			"black": g.sfx.play("no", 40, 0.5); m.show_page("nosignal"); g.rush = 1.0
 		_report(false); _failed()
 
