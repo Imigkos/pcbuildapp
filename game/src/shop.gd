@@ -9,8 +9,6 @@ const SPACE_COST := 250
 const DRIVER_COST := 120
 const PASTE_COST := 5
 const NAMES := ["Marta", "Jonas", "Aylin", "Tom", "Eleni", "Piotr", "Nora", "Sami", "Lucia", "Henrik", "Dora", "Mehdi", "Ines", "Karl", "Yuki", "Rosa", "Finn", "Leila", "Andrei", "Greta"]
-## Used only while a part has no price of its own.
-const GUESS := {"cpu": 220, "board": 160, "ram": 95, "cooler": 45, "gpu": 420, "psu": 95, "case": 90, "drive": 80, "fan": 14, "cables": 25}
 const KINDS := {"cpu": ["dead"], "board": ["dead"], "ram": ["dead", "errors"], "gpu": ["dead", "artifacts", "crash", "worn"], "psu": ["dead", "weak"], "cooler": ["dry", "worn"], "drive": ["dead", "slow"], "fan": ["worn"]}
 const SWAPS := ["gpu", "ram", "cpu", "cooler", "psu", "board", "drive", "fan"] ## what can be taken out and replaced by hand
 
@@ -44,28 +42,19 @@ func save() -> void:
 
 ## A job saved by an older version may name a part that is gone, or miss a kind of part that is new.
 func _known(j: Dictionary) -> bool:
-	for r in Parts.ROLES:
-		if not j.pick.has(r): j.pick[r] = Parts.READY[r]
-		if not Parts.LIST[r].has(j.pick[r]): return false
-	return true
+	for r in j.pick: if not Parts.LIST.has(r) or not Parts.LIST[r].has(j.pick[r]): return false
+	j.pick = Parts.whole(j.pick); j.was = Parts.whole(j.was); return true
 
 
 # ---------- parts and prices ----------
-static func price(role: String, id: String) -> int:
-	var q: Dictionary = Parts.LIST.get(role, {}).get(id, {})
-	return int(q.get("eur", q.get("price", GUESS.get(role, 50))))
-
-static func cost(pick: Dictionary) -> int:
-	var n := 0
-	for r in Parts.ROLES: n += price(r, pick[r])
-	return n
+## One piece. Fans are replaced one at a time.
+static func price(role: String, id: String) -> int: return Parts.price(role, id)
 
 ## Parts of one kind that go into this PC without anything else having to change.
 static func fitting(pick: Dictionary, role: String) -> Array:
-	return Parts.LIST.get(role, {}).keys().filter(func(id): return why_not(pick, role, id) == "")
+	return Parts.LIST[role].keys().filter(func(id): return why_not(pick, role, id) == "")
 
 static func why_not(pick: Dictionary, role: String, id: String) -> String:
-	if not Parts.LIST.has(role): return ""
 	var q := pick.duplicate(); q[role] = id
 	for c in Parts.check(q):
 		if c[1]: return c[2]
@@ -116,12 +105,12 @@ func _wreck(j: Dictionary) -> void:
 	var mistake := randf() < 0.35 and done > 0
 	if mistake: j.made = slip(["cpu", "ram", "gpu", "panel", "main", "film", "cpufan", "screen"].pick_random())
 	if not mistake or (done >= 5 and randf() < 0.3):
-		var all: Dictionary = KINDS; var roles := all.keys().filter(func(r): return Parts.LIST.has(r) and (done > 1 or r in ["gpu", "ram", "psu", "cooler"]))
+		var all: Dictionary = KINDS; var roles := all.keys().filter(func(r): return (done > 1 or r in ["gpu", "ram", "psu", "cooler"]))
 		var r: String = roles.pick_random(); j.broken = {r: all[r].pick_random()}
 	var low := 0; var high := 0
 	for r in j.broken:
 		var all := fitting(j.pick, r).map(func(q): return price(r, q)); all.sort()
-		low += 40 if all.is_empty() else all[0]; high += maxi(price(r, j.pick[r]), 40)
+		low += all[0]; high += maxi(price(r, j.pick[r]), 40)
 	if j.broken.is_empty(): low = 30; high = 160
 	j.budget = _up(maxf(randf_range(low * 1.1, maxf(high * 1.25, low * 1.4)), 30.0)); j.fee = [45, 50, 55, 60, 70].pick_random() + (45 if j.broken.has("board") else 0)
 	j.say = complaint(j.made, j.broken)
@@ -163,7 +152,7 @@ func _wish(j: Dictionary) -> void:
 
 ## Wants a whole new PC. The numbers come from a PC that can really be bought for that money.
 func _order(j: Dictionary) -> void:
-	var p := Perf.of(j.pick); j.need = {"score": int(p.score * 0.92 / 100.0) * 100}; j.budget = _up(cost(j.pick) * randf_range(1.06, 1.2), 50); j.fee = [120, 130, 150].pick_random()
+	var p := Perf.of(j.pick); j.need = {"score": int(p.score * 0.92 / 100.0) * 100}; j.budget = _up(Parts.cost(j.pick) * randf_range(1.06, 1.2), 50); j.fee = [120, 130, 150].pick_random()
 	if randf() < 0.35: j.need.noise = ceilf(p.noise + 1.5)
 	j.say = ["A new PC for games, please. %d points or more in the benchmark.", "I saved up all year. It should reach %d points.", "I’ve never owned a real PC. My friends say %d points is good."].pick_random() % j.need.score
 	if j.need.has("noise"): j.say += " And it sits next to my bed, so no more than %d dB." % j.need.noise

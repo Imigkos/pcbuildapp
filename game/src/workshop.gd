@@ -31,6 +31,8 @@ func _card(into: Control, id: String, color: Color, does := Callable()) -> VBoxC
 	if does.is_valid(): _tappable(p, does)
 	return v
 
+static func _title(role: String) -> String: return "Back fan" if role == "fan" else Parts.TITLES.get(role, role)
+
 func _tappable(p: Control, does: Callable) -> void:
 	p.set_meta("tap", does); var from := [Vector2.INF]
 	p.gui_input.connect(func(e: InputEvent):
@@ -180,7 +182,7 @@ func give_up(j: Dictionary) -> void:
 
 # ---------- choosing a whole PC ----------
 func choose(j: Dictionary, pick: Dictionary, checked := false) -> void:
-	var v := Screens._sheet(g); var found := Parts.check(pick) if checked else []; var sum := Shop.cost(pick); var over: bool = sum > j.budget; var bad := found.any(func(q): return q[1])
+	var v := Screens._sheet(g); var found := Parts.check(pick) if checked else []; var sum := Parts.cost(pick); var over: bool = sum > j.budget; var bad := found.any(func(q): return q[1])
 	_text(v, 60, 700, PALE, "A PC for %s" % j.who)
 	_text(v, 38, 500, SOFT, "“%s”" % j.say)
 	_pair(v, "All parts together", "€%d of €%d" % [sum, j.budget], Screens.BAD if over else GREEN, 46)
@@ -252,8 +254,7 @@ func replace_part() -> void:
 	if not j.is_empty(): _pair(v, "Left to spend", "€%d" % maxi(Shop.left(j), 0), GOLD); _pair(v, "Your own money", "€%d" % shop.money, GREEN)
 	var list := Screens._scroll(v)
 	for r in Shop.SWAPS:
-		if not Parts.LIST.has(r) and r != "drive": continue
-		Screens._row(g, list, r, "", Parts.TITLES.get(r, r.capitalize()), Models.brand(Parts.pick[r]) if Parts.pick.has(r) else "", "", GREY, false, func(): replace(r))
+		Screens._row(g, list, r, "", _title(r), Models.brand(Parts.pick[r]), "", GREY, false, func(): replace(r))
 	Screens._row(g, list, "paste", "€%d" % Shop.PASTE_COST, "Fresh paste for the cooler", "Take the cooler off, clean it and put it back on.", "", GREY, false, func(): replace("paste"))
 	Screens._button(g, v, "Back", "Back", false, func(): g.close_page())
 
@@ -264,7 +265,7 @@ func buy(role: String, done: Callable) -> void:
 		if j.is_empty() or shop.buy(j, role, given, Shop.PASTE_COST if role == "paste" else Shop.price(role, given)): g.close_page(); done.call(given)
 		else: _refuse("That costs more than there is left, and you can’t pay the rest yourself.")
 		return
-	options(Parts.pick, role, maxi(Shop.left(j), 0), "Buy: " + Parts.TITLES.get(role, role).to_lower(), func(id: String): _confirm(j, role, id, done), func(): g.close_page(); done.call(""))
+	options(Parts.pick, role, maxi(Shop.left(j), 0), "Buy a new " + _title(role).to_lower() if role != "ram" else "Buy new memory", func(id: String): _confirm(j, role, id, done), func(): g.close_page(); done.call(""))
 
 func _refuse(t: String) -> void:
 	g.sfx.play("no", 60, 0.6); var old := g.page.find_child("Why", true, false) as Label
@@ -299,7 +300,7 @@ func replace(role: String) -> void:
 func _fit(j: Dictionary) -> void:
 	var role: String = j.fit.role; g._power_now(0.0); g.faults.standby.visible = false
 	for q in g.faults.leds: q.visible = false
-	g.title.text = {"paste": "Fresh paste", "gpu": "Replace the graphics card"}.get(role, "Replace the " + Parts.TITLES.get(role, role).to_lower()); g.tip.visible = false; g.count.text = ""
+	g.title.text = {"paste": "Fresh paste", "gpu": "Replace the graphics card"}.get(role, "Replace the " + _title(role).to_lower()); g.tip.visible = false; g.count.text = ""
 	if j.fit.out: _fit_in(j)
 	else: g.run(Swap.new(g).out(role), func(): _fit_in(j))
 
@@ -326,7 +327,7 @@ func _save(j: Dictionary) -> void:
 # ---------- handing over ----------
 func wrong(j: Dictionary) -> Array:
 	g.faults.made = j.made; g.faults.broken = j.broken; var o: Array = g.faults.leftovers()
-	for r in j.broken: var t: String = "The %s is still %s." % [Parts.TITLES.get(r, r).to_lower(), "broken" if j.broken[r] == "dead" else "not right"]; if not t in o: o.append(t)
+	for r in j.broken: var t: String = "The %s is still %s." % [_title(r).to_lower(), "broken" if j.broken[r] == "dead" else "not right"]; if not t in o: o.append(t)
 	if o.is_empty() and not j.made.is_empty(): o.append("It still doesn’t start.")
 	return o
 
