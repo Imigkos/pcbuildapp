@@ -12,7 +12,8 @@ A game that teaches you to build a real PC. You build a complete PC by hand in 2
 - `tools/make_textures.py` draws the picture files, except `wood.png`, which has no script yet. `tools/test-key.p12` is a public key for test builds only.
 - All lighting is in `game/shaders/light.gdshaderinc`: two lamps, one look into a blurred picture of the studio (`tools/make_lamps.py`), and a shadow picture that is redrawn only when a part moves. The engine's own lights, shadows and bloom are not used, so weak phones cope.
 - `game/src/phone.gd` asks Android for the fastest screen speed and lowers the look in small steps if a phone can't keep up.
-- GitHub Actions builds the app on every push.
+- `game/src/perf.gd` works out heat, noise, power, scores and crashes from the parts and faults. `tools/perf_check.gd` checks that it stays sensible.
+- GitHub Actions builds the app on every push. Only a commit whose message starts with "Release" replaces the phone download.
 
 Checks: `TOUCH=1 godot --headless --path game --fixed-fps 60` plays the whole build with a simulated thumb. `SHOT=/some/folder godot --path game` saves a picture of each step; `STEPS=3,7:2` picks some (counted from 0, with the action after the colon). With `TOUCH=1`: `PART=2` uses other parts (0 to 7), `SKIP=1` leaves out everything it can and then repairs it, `PRACTICE=1` plays without hints, `FAULT=1` finds every fault once. With `SHOT`, `STEPS` also takes pages and faults, such as `hunt=cpu:close`. `TOUCH=bends` measures how sharply the cables bend.
 
