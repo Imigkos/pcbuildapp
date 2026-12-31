@@ -1,0 +1,13 @@
+{
+  "active": "soundalike",
+  "soundalike": {
+    "gpu": ["Envidia", "GTR 5085"], "board": ["MZI", "X875 Tomcat"], "socket": ["AWD", "AW5"], "case": ["NXZD", "Flow 6"],
+    "cpu": ["AWD", "Rizon 7 7850-3D"], "cooler": ["Nocturna", "NT-D12"], "ram": ["Kingstan", "Rage 32 GB"],
+    "psu": ["Corsaro", "850 W"], "drive": ["Eastern Digital", "Black 1 TB"], "fan": ["so quiet!", "Hush 120"]
+  },
+  "invented": {
+    "gpu": ["Skerrin", "S80"], "board": ["Orrery", "A8 Large"], "socket": ["Halden", "H5"], "case": ["Ventry", "Mesh"],
+    "cpu": ["Halden", "Core Seven 40 Deep"], "cooler": ["Oslofin", "Tall 12"], "ram": ["Pairwell", "Pair 32 GB"],
+    "psu": ["Dunmast", "850 W"], "drive": ["Siltstone", "Quick 1 TB"], "fan": ["Hushmere", "Soft 120"]
+  }
+}

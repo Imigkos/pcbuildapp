@@ -1,0 +1,142 @@
+class_name Cable
+extends Node3D
+## A sleeved cable that behaves like a real one: it keeps its length, resists sharp bends,
+## holds the shape you give it and slides around parts instead of through them.
+
+const N := 22
+const ROUNDS := 10
+
+var src := Vector3.ZERO ## where it comes out of the case
+var src_dir := Vector3.UP
+var plug_at := Vector3.ZERO ## front face of the plug
+var plug_out := Vector3(0, 0, 1) ## the direction the wires leave the plug
+var tail := 2.4 ## plug length
+var straight := 2.0 ## with the plug this makes the 35 mm that should not bend on a real 12V-2x6 cable
+var length := 20.0
+var thick := 0.55
+var stiff := 0.42
+var solids: Array[AABB] = []
+var front := 12.9 ## the glass: nothing may stick out past this
+var awake := 0
+
+var p := PackedVector3Array()
+var _side := PackedVector3Array()
+var _mat: ShaderMaterial
+var _combs: Array[Node3D] = []
+
+
+func setup(wires_across: int, rows: int, radius: float, gap: float) -> void:
+	_mat = ShaderMaterial.new()
+	_mat.shader = preload("res://shaders/cable.gdshader")
+	_mat.set_shader_parameter("radius", radius)
+	_mat.set_shader_parameter("tint", Color("23292d"))
+	_mat.set_shader_parameter("tint2", Color("f0552f"))
+	var v := PackedVector3Array(); var n := PackedVector3Array(); var u := PackedVector2Array(); var ix := PackedInt32Array()
+	var rings := (N - 1) * 3; var seg := 9
+	for w in wires_across:
+		for r in rows:
+			var base := v.size()
+			var ox := (w - (wires_across - 1) / 2.0) * gap; var oy := (r - (rows - 1) / 2.0) * gap
+			var accent := 1.0 if (w == 1 or w == wires_across - 2) else 0.0
+			for i in rings + 1:
+				for j in seg + 1:
+					var a := TAU * j / seg
+					v.append(Vector3(float(i) / rings, ox, oy)); n.append(Vector3(cos(a), sin(a), 0)); u.append(Vector2(float(j) / seg, accent))
+			for i in rings:
+				for j in seg:
+					var a := base + i * (seg + 1) + j
+					ix.append_array([a, a + 1, a + seg + 1, a + 1, a + seg + 2, a + seg + 1])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = n; arr[Mesh.ARRAY_TEX_UV] = u; arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.custom_aabb = AABB(Vector3(-60, -40, -40), Vector3(120, 120, 120))
+	add_child(Kit.node(m, _mat))
+	# combs keep the wires side by side
+	var k := Kit.new(); var cw := wires_across * gap; var ch := rows * gap
+	k.box(Mat.BLACK, cw + 0.26, 0.12, 0.42, 0, ch / 2 + 0.05, 0, 0.05).box(Mat.BLACK, cw + 0.26, 0.12, 0.42, 0, -ch / 2 - 0.05, 0, 0.05).box(Mat.BLACK, 0.12, ch + 0.2, 0.42, cw / 2 + 0.08, 0, 0, 0.05).box(Mat.BLACK, 0.12, ch + 0.2, 0.42, -cw / 2 - 0.08, 0, 0, 0.05).box(Mat.BLACK, cw, 0.06, 0.4, 0, 0, 0)
+	var cm := k.mesh()
+	for i in 3:
+		var c := Kit.node(cm, Kit.solid_material()); add_child(c); _combs.append(c)
+
+
+func fit_length(to: Vector3) -> void:
+	length = maxf(src.distance_to(to) * 1.08 + 8.5, 13.0)
+
+
+func reset() -> void:
+	p.resize(N)
+	for i in N:
+		var t := float(i) / (N - 1)
+		p[i] = src.lerp(plug_at, t) + (src_dir * 3.0 + plug_out * 2.0) * sin(t * PI)
+	for i in 60: step()
+	draw()
+
+
+func step() -> void:
+	var seg := length / (N - 1)
+	var last := N - 1
+	var held := clampi(int(ceil(straight / seg)), 1, 4)
+	var hit: Array[AABB] = []
+	var reach := AABB(p[0], Vector3.ZERO)
+	for q in p: reach = reach.expand(q)
+	reach = reach.grow(2.0)
+	for b in solids:
+		if b.intersects(reach): hit.append(b.grow(thick))
+	for i in range(2, last - held): p[i] += Vector3(0, -0.05, 0)
+	for k in ROUNDS:
+		_pin(seg, held)
+		for i in range(2, last - held):
+			# stiff over a short and a longer stretch, so it bends in wide curves and never folds
+			var far := (p[maxi(i - 3, 0)] + p[mini(i + 3, last)]) * 0.5
+			var near := (p[i - 1] + p[i + 1]) * 0.5
+			p[i] = p[i].lerp(near + (near - far) * 0.12, stiff)
+		for i in last:
+			var d := p[i + 1] - p[i]; var l := maxf(d.length(), 0.001)
+			d *= (l - seg) / l * 0.5
+			p[i] += d; p[i + 1] -= d
+		if k % 2:
+			for i in range(2, last - held):
+				p[i].z = minf(p[i].z, front - thick)
+				for b in hit:
+					if b.has_point(p[i]): p[i] = _out(p[i], b)
+	_pin(seg, held)
+
+
+func _pin(seg: float, held: int) -> void:
+	p[0] = src; p[1] = src + src_dir * seg
+	var e := plug_at + plug_out * tail
+	for i in held + 1: p[N - 1 - i] = e + plug_out * seg * i
+
+
+static func _out(q: Vector3, b: AABB) -> Vector3:
+	var a := q - b.position; var c := b.end - q
+	var m := minf(minf(minf(a.x, c.x), minf(a.y, c.y)), c.z)
+	if m == c.z: q.z = b.end.z
+	elif m == a.y: q.y = b.position.y
+	elif m == c.y: q.y = b.end.y
+	elif m == a.x: q.x = b.position.x
+	else: q.x = b.end.x
+	return q
+
+
+func draw() -> void:
+	_side.resize(N)
+	# carry a sideways direction along the cable without twist, then turn it to match the plug
+	var s := Vector3.RIGHT
+	for i in range(N - 1, -1, -1):
+		var d := (p[mini(i + 1, N - 1)] - p[maxi(i - 1, 0)]).normalized()
+		s = (s - d * s.dot(d)).normalized()
+		_side[i] = s
+	_mat.set_shader_parameter("pts", p)
+	_mat.set_shader_parameter("side", _side)
+	_mat.set_shader_parameter("len", length)
+	for k in 3:
+		var i := [5, 10, 15][k] as int
+		var d := (p[i + 1] - p[i - 1]).normalized()
+		_combs[k].transform = Transform3D(Basis(_side[i], d.cross(_side[i]), d), p[i])
+
+
+func _physics_process(_dt: float) -> void:
+	if awake > 0 and visible:
+		awake -= 1
+		step(); draw()

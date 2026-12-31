@@ -1,0 +1,96 @@
+name: Android app
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['game/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT: 4.8-stable
+  GODOT_DIR: 4.8.stable
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+
+      - name: Keep Godot between runs
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT }}-android-v1
+
+      - name: Get Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          mkdir -p dl ~/godot ~/.local/share/godot/export_templates/$GODOT_DIR
+          cd dl
+          curl -sSfLO $base/SHA512-SUMS.txt
+          curl -sSfLO $base/Godot_v${GODOT}_linux.x86_64.zip
+          curl -sSfLO $base/Godot_v${GODOT}_export_templates.tpz
+          sha512sum -c --ignore-missing SHA512-SUMS.txt
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip && mv Godot_v${GODOT}_linux.x86_64 ~/godot/godot
+          unzip -qj Godot_v${GODOT}_export_templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d ~/.local/share/godot/export_templates/$GODOT_DIR
+          cd .. && rm -rf dl
+
+      # The same key every time, so a new version installs over the old one. It is a public test key,
+      # good for trying the app out and nothing else. A store release needs a private key kept as a secret.
+      - name: Tell Godot where things are
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.1.0" "platform-tools" > /dev/null
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.8.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$GITHUB_WORKSPACE/tools/test-key.p12"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Build the app
+        run: |
+          set -e
+          mkdir -p out
+          sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.1.${{ github.run_number }}\"|" game/export_presets.cfg
+          ~/godot/godot --headless --path game --import
+          TOUCH=1 timeout 120 ~/godot/godot --headless --path game --audio-driver Dummy 2>&1 | tee play.log
+          grep -q "TOUCH OK" play.log
+          if grep "ERROR" play.log; then exit 1; fi
+          ~/godot/godot --headless --path game --export-debug Android ../out/pc-bench.apk 2>&1 | tee export.log
+          test -s out/pc-bench.apk
+          if grep -E "SCRIPT ERROR|Parse Error" export.log; then exit 1; fi
+          $(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner verify --print-certs out/pc-bench.apk | head -3
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with: { name: pc-bench-apk, path: out/pc-bench.apk, retention-days: 30 }
+
+      # One fixed address that always holds the newest build, easy to open on a phone
+      - name: Put it on the download page
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -e
+          git tag -f phone-test && git push -f origin phone-test
+          notes="Version 0.1.${{ github.run_number }}. Open this page on your phone, tap pc-bench.apk, then allow the install."
+          if gh release view phone-test >/dev/null 2>&1; then
+            gh release upload phone-test out/pc-bench.apk --clobber && gh release edit phone-test --notes "$notes"
+          else
+            gh release create phone-test out/pc-bench.apk --prerelease --title "Phone test" --notes "$notes"
+          fi
