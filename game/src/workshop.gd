@@ -31,6 +31,7 @@ func _card(into: Control, id: String, color: Color, does := Callable()) -> VBoxC
 	if does.is_valid(): _tappable(p, does)
 	return v
 
+static func _low(role: String) -> String: return "SSD" if role == "drive" else _title(role).to_lower()
 static func _title(role: String) -> String: return "Back fan" if role == "fan" else Parts.TITLES.get(role, role)
 
 func _tappable(p: Control, does: Callable) -> void:
@@ -274,7 +275,7 @@ func buy(role: String, done: Callable) -> void:
 	Catalog.open(g, role, given, func(id: String):
 		if id == "": g.close_page(); done.call("")
 		else: _confirm(j, role, id, done),
-		{"budget": left + shop.money, "fits": true, "pick": j.pick, "title": "New memory" if role == "ram" else "A new " + _title(role).to_lower(), "words": "€%d left from %s. Anything above that comes out of your own €%d." % [left, j.who, shop.money], "button": "Take this one"})
+		{"budget": left + shop.money, "fits": true, "pick": j.pick, "title": "New memory" if role == "ram" else ("A new " if role == "drive" else "A new ") + _low(role), "words": "€%d left from %s. Anything above that comes out of your own €%d." % [left, j.who, shop.money], "button": "Take this one"})
 
 func _refuse(t: String) -> void:
 	g.sfx.play("no", 60, 0.6); var old := g.page.find_child("Why", true, false) as Label
@@ -313,7 +314,7 @@ func _begin_fit(role: String, id: String) -> void:
 func _fit(j: Dictionary) -> void:
 	var role: String = j.fit.role; g._power_now(0.0); g.monitor.visible = false; g.faults.standby.visible = false
 	for q in g.faults.leds: q.visible = false
-	g.title.text = {"paste": "Fresh paste", "gpu": "Replace the graphics card"}.get(role, "Replace the " + _title(role).to_lower()); g.tip.visible = false; g.count.text = ""
+	g.title.text = {"paste": "Fresh paste", "gpu": "Replace the graphics card"}.get(role, "Replace the " + _low(role)); g.tip.visible = false; g.count.text = ""
 	if j.fit.out: _fit_in(j)
 	else: g.run(Swap.new(g).out(role), func(): _fit_in(j))
 
@@ -340,7 +341,7 @@ func _save(j: Dictionary) -> void:
 # ---------- handing over ----------
 func wrong(j: Dictionary) -> Array:
 	g.faults.made = j.made; g.faults.broken = j.broken; var o: Array = g.faults.leftovers()
-	for r in j.broken: var t: String = "The %s is still %s." % [_title(r).to_lower(), "broken" if j.broken[r] == "dead" else "not right"]; if not t in o: o.append(t)
+	for r in j.broken: var t: String = "The %s is still %s." % [_low(r), "broken" if j.broken[r] == "dead" else "not right"]; if not t in o: o.append(t)
 	if o.is_empty() and not j.made.is_empty(): o.append("It still doesn’t start.")
 	return o
 
