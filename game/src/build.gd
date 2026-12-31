@@ -303,7 +303,7 @@ func setup(game: Node3D) -> void:
 	var mx := (M.X0 + M.X1) / 2; var mh := (M.Y0 + M.Y1) / 2
 	st.call("Close the case", "Check once more that the graphics plug has no gap.", view(Vector3(2, 18, -8), PI - 0.35, 0.12, 128), [
 		place("back", "First the solid panel on the cable side.", move(mx, mh, M.Z0 - 0.15), Vector3(0, 0, -14), {"heavy": 0.1, "clip": "thunk", "aside": Vector2(0.5, 0.52)}),
-		_fill(turn(tb, "Fasten its two thumbscrews. Hold a finger on each.", {"fingers": true}), {"view": view(Vector3(-10, 19, -6), -1.75, 0.1, 128)}, {}),
+		_fill(turn(tb, "Fasten its two thumbscrews. Hold a finger on each.", {"fingers": true}), {"view": view(Vector3(-10, 19, -6), -1.42, 0.1, 128)}, {}),
 		_fill(place("glass", "Then the glass.", move(mx, mh, M.Z1 + 0.25), Vector3(0, 0, 14), {"heavy": 0.1, "clip": "thunk", "aside": Vector2(0.5, 0.52)}), {"view": view(Vector3(2, 18, 0), 0.35, 0.14, 132)}, {}),
 		_fill(turn(th, "Fasten its two thumbscrews. Hold a finger on each.", {"fingers": true}), {"view": view(Vector3(-4, 19, 4), -0.95, 0.14, 128)}, {}),
 		_fill(Acts.Tap.new(), {"parent": pc, "hint": "Everything is in. Switch it on.", "view": view(Vector3(4, 22, 0), 0.40, 0.3, 130), "spots": [[button, func(): g.sfx.play("click", 20, 0.6); g.sfx.play("start"); g.power_to(1.0, 2.6); return true]]}, {})])
