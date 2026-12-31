@@ -1,6 +1,9 @@
 {
   "active": "soundalike",
   "soundalike": {
+    "monitor": ["Eyeyama", "P24"],
+    "os": ["Macrosoft", "Windoors 12"],
+    "bench": ["Ember", "Kilnmark"],
     "sockP": ["AWD", "AW5"],
     "sockL": ["Integ", "L1700"],
     "sockO": ["AWD", "AW4"],
@@ -127,6 +130,9 @@
     "cabV": ["Corsaro", "Sleeved Night"]
   },
   "invented": {
+    "monitor": ["Viewfold", "24"],
+    "os": ["Fennel", "Homestead"],
+    "bench": ["Ember", "Kilnmark"],
     "sockP": ["Halden", "H5"],
     "sockL": ["Corvane", "C1700"],
     "sockO": ["Halden", "H4"],

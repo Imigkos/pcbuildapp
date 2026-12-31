@@ -157,7 +157,7 @@ func setup(game: Node3D) -> void:
 	var twice: bool = Parts.of("gpu").plug == "8x2"
 	if twice: cable("gpu2", "pcie", pc, Vector3(8.4, M.SHROUD - 0.1, 6.55), Vector3(0, 1, 0), [4, 2, 0.17, 0.42]); c.gpu.src.x = 10.3
 	var rear := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
-	cable("screen", "screen", pc, Vector3(-62, -5.4 + dy, 16), Vector3(1, 0, 0), [1, 1, 0.42, 0.1, Color("15181a"), Color("15181a"), false]); cable("mains", "mains", pc, Vector3(-62, -5.4 + dy, 30), Vector3(1, 0, 0), [1, 1, 0.55, 0.1, Color("15181a"), Color("15181a"), false])
+	cable("screen", "screen", pc, Vector3(-58, -5.4 + dy, -14), Vector3(1, 0, 0), [1, 1, 0.42, 0.1, Color("15181a"), Color("15181a"), false]); cable("mains", "mains", pc, Vector3(-58, -5.4 + dy, -3), Vector3(1, 0, 0), [1, 1, 0.55, 0.1, Color("15181a"), Color("15181a"), false])
 	for q in ["screen", "mains"]: c[q].side0 = Vector3(0, 0, 1); c[q].front = 99.0; c[q].tail = 4.0; c[q].straight = 1.0; c[q].solids = [AABB(Vector3(-99, -40 + dy, -60), Vector3(160, 34.2, 140))] as Array[AABB]
 	for i in 3: loose("tie%d" % i, M.tie(), pc)
 
