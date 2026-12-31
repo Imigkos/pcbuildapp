@@ -387,6 +387,7 @@ func bios(a: Acts.Act) -> void:
 
 func close_page() -> void:
 	if page: page.queue_free(); page = null
+	see(true)
 
 
 # ---------- camera ----------
