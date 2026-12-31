@@ -184,7 +184,7 @@ func into(role: String, old := "") -> Array:
 			if first and _place("mod3") != null: l.append(_in("mod3"))
 			l.append_array([_plug("diskpower"), _plug("diskdata")])
 			if first: l.append(_plug("disksata"))
-			else: l[-1][2] = func(): _place("plug_diskdata").hint = "The narrow one carries the data. Its other end is still in the board."
+			elif not f.made.has("disksata"): l[-1][2] = func(): _place("plug_diskdata").hint = "The narrow one carries the data. Its other end is still in the board."
 			return l
 		"roof":
 			if Parts.of("roof").n == 0: return []
