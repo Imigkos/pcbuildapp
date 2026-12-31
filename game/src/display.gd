@@ -185,7 +185,8 @@ func _logo(c: Vector2, r: float) -> void:
 
 func _desk() -> void:
 	var top := Color("16324a"); var low := Color("d9784f")
-	for i in 27: draw_rect(Rect2(0, i * 20, 960, 20), top.lerp(low, pow(i / 27.0, 1.7)))
+	for i in 6: # smooth from dark above to warm below
+		var c := top.lerp(low, pow(i / 6.0, 1.7)); var e := top.lerp(low, pow((i + 1) / 6.0, 1.7)); draw_polygon(PackedVector2Array([Vector2(0, i * 90), Vector2(960, i * 90), Vector2(960, i * 90 + 90), Vector2(0, i * 90 + 90)]), PackedColorArray([c, c, e, e]))
 	draw_circle(Vector2(700, 430), 96, Color("ffd9a8")); draw_circle(Vector2(560, 860), 480, Color("52364a")); draw_circle(Vector2(180, 900), 500, Color("33283c")); draw_circle(Vector2(900, 930), 480, Color("241f30"))
 	var icons := [["bench", Models.name_of("bench")[1]], ["temps", "Heat and fans"], ["about", "This PC"]]
 	for i in 3:
@@ -211,7 +212,7 @@ func _window() -> void:
 func _bench() -> void:
 	if now.is_empty(): return
 	var c: float = now.cpu_c; var v: float = now.gpu_c; panel(Rect2(14, 14, 392, 158), Color(0.02, 0.03, 0.04, 0.72), 8)
-	var rows := [["GPU", "%d °C" % c if false else "%d °C" % v, "%d %%" % roundi(now.gpu_load * 100), v > 88.0], ["CPU", "%d °C" % c, "%d %%" % roundi(now.cpu_load * 100), c > 94.0], ["Power", "%d W" % now.watts, "", false]]
+	var rows := [["GPU", "%d °C" % v, "%d %%" % roundi(now.gpu_load * 100), v > 88.0], ["CPU", "%d °C" % c, "%d %%" % roundi(now.cpu_load * 100), c > 94.0], ["Power", "%d W" % now.watts, "", false]]
 	for i in 3: say(rows[i][0], 32, 52 + i * 46, 30, EMBER, 700); say(rows[i][1], 140, 52 + i * 46, 32, HOT if rows[i][3] else INK, 700, HORIZONTAL_ALIGNMENT_LEFT, 150); say(rows[i][2], 290, 52 + i * 46, 30, INK, 600, HORIZONTAL_ALIGNMENT_RIGHT, 96)
 	panel(Rect2(742, 14, 204, 104), Color(0.02, 0.03, 0.04, 0.72), 8); say("%d" % roundi(now.fps), 742, 86, 76, GOOD if now.fps >= 60 else Color("ffcf7a") if now.fps >= 30 else HOT, 700, HORIZONTAL_ALIGNMENT_CENTER, 130); say("fps", 872, 86, 28, DIM, 600)
 	if now.slow: panel(Rect2(14, 182, 392, 46), Color(0.35, 0.10, 0.05, 0.85), 8); say("CPU slowing down: too hot", 32, 214, 27, Color("ffd9c8"), 700)

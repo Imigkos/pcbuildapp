@@ -18,7 +18,7 @@ vec3 hills(vec2 p) {
 		float in_it = smoothstep(0.004, -0.004, y - h); vec3 rock = mix(vec3(0.045, 0.040, 0.065), vec3(0.72, 0.33, 0.22), far * 0.72);
 		rock += vec3(1.0, 0.36, 0.08) * smoothstep(0.028, 0.0, h - y) * 0.5 * far; c = mix(c, rock, in_it);
 	}
-	if (wet > 0.5) c = c * vec3(0.55, 0.58, 0.72) + vec3(1.0, 0.6, 0.3) * pow(max(sin(p.x * 60.0 + sin(p.y * 160.0 - t * 5.0) * 2.0), 0.0), 12.0) * 0.18 * smoothstep(0.3, 0.0, abs(p.x - sun.x));
+	if (wet > 0.5) c = c * vec3(0.55, 0.58, 0.72) + vec3(1.0, 0.6, 0.3) * smoothstep(0.45, 0.8, texture(grain, vec2(p.x * 0.5, p.y * 5.0 + t * 0.12)).r) * 0.5 * smoothstep(0.05 + y * 0.45, 0.0, abs(p.x - sun.x));
 	return c;
 }
 

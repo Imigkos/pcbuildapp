@@ -259,7 +259,7 @@ func _hunt() -> void:
 func _use() -> bool:
 	if g.practice: return true
 	for wrong in [{}, {"film": "on"}]:
-		g.close_page(); g.faults.made = wrong; g.faults.bench = null; (g.choices.get_node("Use") as Button).pressed.emit()
+		g.close_page(); g.faults.made = wrong.duplicate(); g.faults.bench = null; (g.choices.get_node("Use") as Button).pressed.emit()
 		if not await _boot(g.act): return false
 		await _wait(60)
 		if g.faults.bench == null or not g.faults.bench.ok: return _fail("the finished PC did not pass its test")
