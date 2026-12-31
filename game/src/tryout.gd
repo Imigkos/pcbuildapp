@@ -117,7 +117,7 @@ func _monitor_to(b: Faults.Boot, stop: String) -> void:
 	b._desk()
 	if stop in ["about", "temps"]: b._click(stop)
 	if stop.begins_with("bench") or stop == "end":
-		b._start_bench(); var until := float(stop.split("@")[1]) if "@" in stop else 99.0
+		b._start_bench(); var until := float(stop.split("@")[1]) if "@" in stop else 99.0; if g.faults.broken.get("ram") == "errors": b.error = int(OS.get_environment("ERROR")); b.result["error"] = b.error
 		for k in 4000:
 			if b.state != "bench" or g.monitor.display.run >= until: break
 			g.monitor._process(0.016); b.tick(0.016)
