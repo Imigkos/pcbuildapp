@@ -10,7 +10,7 @@ const DRIVER_COST := 120
 const PASTE_COST := 5
 const NAMES := ["Marta", "Jonas", "Aylin", "Tom", "Eleni", "Piotr", "Nora", "Sami", "Lucia", "Henrik", "Dora", "Mehdi", "Ines", "Karl", "Yuki", "Rosa", "Finn", "Leila", "Andrei", "Greta"]
 const KINDS := {"cpu": ["dead"], "board": ["dead"], "ram": ["dead", "errors"], "gpu": ["dead", "artifacts", "crash", "worn"], "psu": ["dead", "weak"], "cooler": ["dry", "worn"], "drive": ["dead", "slow"], "fan": ["worn"]}
-const SWAPS := ["gpu", "ram", "cpu", "cooler", "psu", "board", "drive", "fan"] ## what can be taken out and replaced by hand
+const SWAPS := ["gpu", "ram", "cpu", "cooler", "psu", "board", "drive", "disk", "fan", "roof"] ## what can be taken out and replaced by hand
 
 var money := START_MONEY
 var spaces := 1
@@ -171,6 +171,7 @@ static func complaint(made: Dictionary, broken: Dictionary) -> String:
 
 ## Wants more speed out of the PC they have.
 func _wish(j: Dictionary) -> void:
+	if randf() < 0.4 and (_more_room(j) if randf() < 0.55 else _more_air(j)): return
 	for n in 200:
 		var now := score(j.pick); var better := []
 		for id in fitting(j.pick, "gpu"):
@@ -182,6 +183,24 @@ func _wish(j: Dictionary) -> void:
 		j.say = ["My games stutter. I want %s points in the benchmark, like my brother.", "It was quick once. Can you get it to %s points?", "I don’t want a new PC, only a faster one. %s points would do."].pick_random() % Parts._dots(j.need.score)
 		return
 	j.kind = "repair"; _wreck(j) # nothing faster in the list fits any of them
+
+## Wants a second drive, or a bigger one.
+func _more_room(j: Dictionary) -> bool:
+	var tb: float = [1.0, 2.0, 2.0, 4.0].pick_random()
+	if Parts.LIST.disk[j.pick.disk].tb >= tb: j.pick.disk = "none"
+	var all := fitting(j.pick, "disk").filter(func(q): return Parts.LIST.disk[q].tb >= tb).map(func(q): return price("disk", q)); all.sort()
+	if all.is_empty(): return false
+	j.need = {"part": "disk", "tb": tb}; j.budget = _up(all[0] * randf_range(1.05, 1.9)); j.fee = [40, 45, 50].pick_random()
+	j.say = ["My photos don’t fit any more. I need a second drive, %d TB or more.", "Every new game means deleting an old one. Give me %d TB more.", "I film a lot, and my PC is full. Another %d TB would help."].pick_random() % int(tb); return true
+
+## Wants fans under the roof that aren't too loud. The noise comes from fans that can be bought for that money.
+func _more_air(j: Dictionary) -> bool:
+	j.pick.roof = "open"
+	var goal: String = "" ; var all := fitting(j.pick, "roof").filter(func(q): return Parts.LIST.roof[q].n > 0)
+	if all.is_empty(): return false # a radiator hangs there
+	goal = all.pick_random(); var q: Dictionary = j.pick.duplicate(); q.roof = goal
+	j.need = {"part": "roof", "noise": ceilf(Perf.of(q).noise)}; j.budget = _up(price("roof", goal) * randf_range(1.05, 1.5)); j.fee = [40, 45, 50].pick_random()
+	j.say = "It gets warm in there. Please put fans in the roof, but it can’t be louder than %d dB when I play." % j.need.noise; return true
 
 ## Wants a whole new PC. The numbers come from a PC that can really be bought for that money.
 func _order(j: Dictionary) -> void:
@@ -222,7 +241,7 @@ func buy(j: Dictionary, role: String, id: String, eur: int) -> bool:
 	if spare(role, id): shelf.erase([role, id]); eur = 0
 	var you := maxi(eur - maxi(left(j), 0), 0)
 	if you > money: return false
-	money -= you; var needed: bool = j.broken.has(role) or j.kind == "upgrade" and role in ["gpu", "cpu", "psu"] or role == "paste" and (j.made.has("film") or j.broken.get("cooler") == "dry")
+	money -= you; var needed: bool = j.broken.has(role) or j.kind == "upgrade" and (role == j.need.part if j.need.has("part") else role in ["gpu", "cpu", "psu"]) or role == "paste" and (j.made.has("film") or j.broken.get("cooler") == "dry")
 	if role == "paste" and j.broken.get("cooler") == "worn": needed = false
 	j.bought.append({"role": role, "id": id, "eur": eur, "you": you, "needed": needed, "old": j.pick.get(role, "")}); save(); return true
 
@@ -238,11 +257,18 @@ func judge(j: Dictionary, left_wrong: Array) -> Dictionary:
 		var before := score(j.was); var now: int = p.score
 		if now < before * 0.85: bad.call(1, "It’s slower than it was: %s points instead of %s." % [Parts._dots(now), Parts._dots(before)])
 	elif left_wrong.is_empty():
-		if p.score < j.need.score: bad.call(2 if p.score < j.need.score * 0.85 else 1, "It reaches %s points. %s were asked for." % [Parts._dots(p.score), Parts._dots(j.need.score)])
+		if j.need.has("tb"):
+			var tb: float = Parts.LIST.disk[j.pick.disk].tb
+			if tb < j.need.tb: bad.call(2, "The second drive has %s. %s were asked for." % [Parts._room(tb), Parts._room(j.need.tb)] if tb > 0 else "There is no second drive in it.")
+			else: o.lines.append("There’s plenty of room now.")
+		elif j.need.get("part") == "roof":
+			if Parts.LIST.roof[j.pick.roof].n == 0: bad.call(2, "There are no fans in the roof.")
+			else: o.lines.append("The warm air gets out at the top now.")
+		elif p.score < j.need.score: bad.call(2 if p.score < j.need.score * 0.85 else 1, "It reaches %s points. %s were asked for." % [Parts._dots(p.score), Parts._dots(j.need.score)])
 		else: o.lines.append("It reaches %s points, as asked." % Parts._dots(p.score))
 		if j.need.has("noise"):
-			if p.noise > j.need.noise: bad.call(1, "It’s too loud for a bedroom: %d dB instead of %d." % [roundi(p.noise), j.need.noise])
-			else: o.lines.append("It’s quiet enough to sleep next to.")
+			if p.noise > j.need.noise: bad.call(1, "It’s too loud: %d dB instead of %d." % [roundi(p.noise), j.need.noise])
+			else: o.lines.append("It’s quiet enough.")
 	if left_wrong.is_empty() and p.stop != "": bad.call(3, {"heat": "It overheats and switches off in games.", "power": "The power supply gives up in games.", "black": "The picture goes black in games.", "blue": "It crashes with an error screen."}.get(p.stop, "It doesn’t get through a game."))
 	elif left_wrong.is_empty() and p.slowed and not (j.kind != "build" and Perf.of(j.was).slowed): bad.call(1, "It gets so hot that it slows itself down.")
 	# parts that weren't needed go on your shelf, and the client doesn't pay for them
@@ -257,7 +283,7 @@ func judge(j: Dictionary, left_wrong: Array) -> Dictionary:
 
 func hand_over(j: Dictionary, o: Dictionary) -> void:
 	money = maxi(money + o.pay + o.tip - o.back, 0); done += 1; _verdict(o.stars)
-	for q in j.bought: if not q.needed and q.role != "paste" and q.old != "": shelf.append([q.role, q.old])
+	for q in j.bought: if not q.needed and q.role != "paste" and q.old != "" and price(q.role, q.old) > 0: shelf.append([q.role, q.old])
 	_gone(j)
 
 ## Giving it back unfinished costs some of your good name, and any part the client didn't need.

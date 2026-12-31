@@ -81,7 +81,7 @@ func _hide(ids: Array) -> void:
 
 
 ## Groups of screws that must stay loose pieces, because they may have to come out.
-static func keeps(q: Build) -> Array: return ["gs", "os", "ps", "cs", "ds", "fs", "ms", "rs"].map(func(id): return q.p.get(id + "0")).filter(func(n): return n != null)
+static func keeps(q: Build) -> Array: return ["gs", "os", "ps", "cs", "ds", "fs", "ms", "rs", "dk"].map(func(id): return q.p.get(id + "0")).filter(func(n): return n != null)
 
 
 # ---------- the camera inside the case ----------
@@ -114,6 +114,18 @@ func out(role: String) -> Array:
 				[b.swing("ssd", "Lift the loose end. It wants to spring up by itself.", 0.0, 0.5, Vector3(-7.6, 0, 0), {"axis": Vector3(0, 1, 0), "heavy": 0.1, "clip": "tick"}), v, func(): b.p.ssd.position = M.SSD],
 				_off("ssd", "Pull the drive out of its slot.", Vector3(-cos(0.5), 0, sin(0.5)) * 6.0, v)]); return l
 		"fan": return [_unplug("rear", "Pull the back fan’s plug off the board."), _loosen("fs", "Undo its four screws."), _off("rearfan", "Take the fan out.", Vector3(1, 0, 14), _home(_place("rearfan")))]
+		"disk":
+			if Parts.disk() == "none": return []
+			var l := [_unplug("diskpower", "You’re looking from behind. Pull the wide power plug off the drive."), _unplug("diskdata", "And the narrow data plug.")]
+			if Parts.disk() == "ssd": l.append(_loosen("dk", "Undo the sled’s thumbscrew."))
+			l.append(_off("disk", "Take the old drive out.", Vector3(0, 0, -14), _home(_place("disk")))); return l
+		"roof":
+			var n: int = Parts.of("roof").n
+			if n == 0: return []
+			var l := [_unplug("roof", "Pull the roof fans’ plug off the board."), _loosen("rs", "Undo the four screws on top." if n == 1 else "Undo the four screws on top. The other fan’s four come out as well.")]
+			for i in n: l.append(_off("rf%d" % i, "Take the fan out from under the roof." if i == 0 else "And the other one.", Vector3(0, -2.5, 17), _home(_place("rf%d" % i))))
+			l[2][2] = func(): b.p.rrest.visible = false
+			return l
 		"board":
 			var l := _card_out(true)
 			if wet: l.append_array(_cooler_out(true))
@@ -161,8 +173,23 @@ func _cooler_in(film: bool, all := false) -> Array:
 
 # ---------- putting in ----------
 ## Called on the fresh scene, where everything already sits in its place.
-func into(role: String) -> Array:
+## old is the part that was there before, which may have been none at all.
+func into(role: String, old := "") -> Array:
 	match role:
+		"disk":
+			if Parts.disk() == "none": return []
+			var first: bool = old == "" or Parts.LIST.disk[old].kind == "none"; _hide(["disk", "dk", "plug_diskpower", "plug_diskdata"] + (["plug_disksata", "mod3"] if first else []))
+			var l := [_in("disk")]
+			if Parts.disk() == "ssd": l.append(_fasten("dk", "Fasten its sled. Hold a finger on the thumbscrew."))
+			if first and _place("mod3") != null: l.append(_in("mod3"))
+			l.append_array([_plug("diskpower"), _plug("diskdata")])
+			if first: l.append(_plug("disksata"))
+			else: l[-1][2] = func(): _place("plug_diskdata").hint = "The narrow one carries the data. Its other end is still in the board."
+			return l
+		"roof":
+			if Parts.of("roof").n == 0: return []
+			_hide(["rf0", "rf1", "rs", "rrest", "plug_roof"]); _place("rf0").turns = 1
+			return _step(_place("rf0")).acts.map(func(a): return [a, _home(a), Callable()]) + [_plug("roof")]
 		"gpu": _hide(["gpu", "gs", "plug_gpu", "plug_gpu2", "plug_screen"]); return _card_in("Drag the new card onto the long steel slot, then let go.")
 		"ram":
 			_hide(["ram0", "ram1"]); var v := _cam("ram"); var l := []; var acts: Array = _step(_place("ram0")).acts

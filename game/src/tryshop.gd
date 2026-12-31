@@ -45,6 +45,11 @@ func _money() -> bool:
 			for r in j.broken: if not s.buy(j, r, j.pick[r], mini(Shop.price(r, j.pick[r]), Shop.left(j))): return _fail("could not buy")
 			j.made = {}; j.broken = {}; var o := s.judge(j, [])
 			if o.stars != 5 or o.pay != j.fee: return _fail("a good repair is not worth five stars: %s %s" % [o, j])
+		elif j.kind == "upgrade" and j.need.has("part"):
+			var good := Shop.fitting(j.pick, j.need.part).filter(func(id): var q: Dictionary = j.duplicate(true); q.pick[j.need.part] = id; q.bought = []; return Shop.price(j.need.part, id) <= j.budget and s.judge(q, []).stars == 5)
+			if good.is_empty(): return _fail("nothing does what is asked: %s" % j)
+			if s.judge(j, []).stars > 3: return _fail("nothing done and still happy: %s" % j)
+			kinds[j.need.part] = kinds.get(j.need.part, 0) + 1
 		elif j.kind == "upgrade":
 			var ok := Shop.fitting(j.pick, "gpu").filter(func(id): var q: Dictionary = j.pick.duplicate(); q.gpu = id; return Shop.price("gpu", id) <= j.budget and Shop.score(q) >= j.need.score)
 			if ok.is_empty(): return _fail("no card does what is asked: %s" % j)
@@ -60,11 +65,19 @@ func _money() -> bool:
 
 
 func _change(role: String, pick: Dictionary) -> bool:
-	_fresh(); var s: Shop = w.shop; var j: Dictionary = s.make("repair"); j.pick = pick.duplicate(); j.was = pick.duplicate(); j.made = {"panel": "out"} if role == "ram" else {}; j.broken = {"cooler": "dry"} if role == "paste" else {role: Shop.KINDS[role][0]}; j.budget = 9000
+	var into: String = OS.get_environment("TO")
+	if role in ["disk", "roof"]: # added where there was none
+		pick = pick.duplicate(); if role == "roof" and Parts.LIST.cooler[pick.cooler].has("rad"): pick.cooler = "low"
+		if into == "": into = {"disk": "diskE", "roof": "roofG"}[role] if randf() < 0.5 else {"disk": "diskB", "roof": "roofA"}[role]
+	if OS.get_environment("FROM") != "": pick = pick.duplicate(); pick[role] = OS.get_environment("FROM")
+	if into == "": into = pick[role] if role != "paste" else ""
+	_fresh(); var s: Shop = w.shop; var j: Dictionary = s.make("repair"); j.pick = pick.duplicate(); j.was = pick.duplicate(); j.made = {"panel": "out"} if role == "ram" else {}; j.broken = {"cooler": "dry"} if role == "paste" else {role: Shop.KINDS[role][0]} if Shop.KINDS.has(role) else {}; j.budget = 9000
+	if role in ["disk", "roof"]: j.kind = "upgrade"; j.need = {"part": role} if role == "roof" else {"part": role, "tb": 1.0}
+	if into in ["none", "open"]: j.need = {"score": 1} # taken out for good
 	s.offers[0] = j; w.open(); w.client(j); await w._accept(j); w.start(j); await _wait(3)
 	if not g.act is Faults.Boot: return _fail("not at the first start")
 	g.replace_part(); await _wait(2); (g.page.find_child(role, true, false) as Control).get_meta("tap").call()
-	if role != "paste": (g.page.find_child(OS.get_environment("TO") if OS.get_environment("TO") != "" else pick[role], true, false) as Control).get_meta("tap").call(); await _wait(2); _press("Choose"); await _wait(2); _press("Go")
+	if role != "paste": (g.page.find_child(into, true, false) as Control).get_meta("tap").call(); await _wait(2); _press("Choose"); await _wait(2); _press("Go")
 	await _wait(2)
 	var n := 0
 	while not (g.act is Faults.Boot):
@@ -129,7 +142,7 @@ func _pages(where: String) -> void:
 	w.start(j); g.look = g.want.duplicate(); await _shot(where, "bench"); g.replace_part(); await _shot(where, "which"); w.buy("gpu", func(_q): pass); await _shot(where, "buy"); g.close_page()
 	if OS.get_environment("PART") != "": j.pick = Parts.whole(Parts.samples()[int(OS.get_environment("PART"))]); j.made = {}
 	for role in OS.get_environment("ROLE").split(",", false):
-		w.start(j); j.broken = {role: "dead"}; j.fit = {"role": role, "id": j.pick.get(role, role), "out": false}; w._fit(j)
+		w.start(j); j.broken = {role: "dead"}; j.fit = {"role": role, "id": OS.get_environment("TO") if OS.get_environment("TO") != "" else j.pick.get(role, role), "out": false, "old": j.pick.get(role, "")}; w._fit(j)
 		for n in 60:
 			if g.act is Faults.Boot: break
 			g.look = g.want.duplicate(); if g.act is Acts.Show: g.act.tick(g.act.secs * 0.5)

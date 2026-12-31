@@ -326,7 +326,9 @@ func _all_done() -> void:
 
 
 ## Movements outside the usual steps: [action, camera, what to do before]. Afterwards end is called.
-func run(list: Array, end: Callable) -> void: queue = list; queue_end = end; _begin_queued()
+func run(list: Array, end: Callable) -> void: 
+	if list.is_empty(): queue.clear(); end.call(); return # nothing was there, or nothing goes in
+	queue = list; queue_end = end; _begin_queued()
 
 func _begin_queued() -> void:
 	var q: Array = queue[0]; act = q[0]; act.g = self; act.done = false; driver.visible = false; quiet = false; _wait = 0.0; want = (q[1] as Dictionary).duplicate()

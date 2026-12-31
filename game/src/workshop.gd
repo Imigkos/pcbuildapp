@@ -153,6 +153,7 @@ func client(j: Dictionary) -> void:
 	var v := Screens._sheet(g); _head(v, j); var list := Screens._scroll(v)
 	var c := _card(list, "Deal", Color("18272c")); _pair(c, "Can spend on parts", "€%d" % j.budget, GOLD); _pair(c, "Pays you for the work", "€%d" % j.fee, GREEN)
 	if j.need.has("score"): _pair(c, "Benchmark", _points(j.need.score))
+	if j.need.has("tb"): _pair(c, "Second drive", "%s or more" % Parts._room(j.need.tb))
 	if j.need.has("noise"): _pair(c, "At most", "%d dB" % j.need.noise)
 	if j.kind == "repair": _text(list, 38, 500, GOLD, "Be sure before you buy. If a part wasn’t broken, you pay for the new one yourself.")
 	if j.kind == "build": _text(list, 40, 500, SOFT, "You choose every part, build it by hand and hand it over running.")
@@ -173,6 +174,7 @@ func show_job(j: Dictionary) -> void:
 	_pair(c, "Left to spend", "€%d of €%d" % [maxi(Shop.left(j), 0), j.budget], GOLD)
 	if j.need.has("score"): _pair(c, "Benchmark wanted", _points(j.need.score))
 	if j.started: var n: int = j.get("points", 0); _pair(c, "Benchmark", _points(n) if n > 0 else "stopped halfway" if n < 0 else "not tested yet", PALE if n >= 0 else Screens.BAD)
+	if j.need.has("tb"): _pair(c, "Second drive", "%s or more" % Parts._room(j.need.tb))
 	if j.need.has("noise"): _pair(c, "At most", "%d dB" % j.need.noise)
 	if j.get("clue", "") != "":
 		if j.get("asked", false): _text(list, 42, 500, GOLD, "“%s”" % j.clue)
@@ -291,7 +293,7 @@ func buy(role: String, done: Callable) -> void:
 	Catalog.open(g, role, given, func(id: String):
 		if id == "": g.close_page(); done.call("")
 		else: _confirm(j, role, id, done),
-		{"budget": left + shop.money, "fits": true, "pick": j.pick, "title": "New memory" if role == "ram" else ("A new " if role == "drive" else "A new ") + _low(role), "words": "€%d left from %s. Anything above that comes out of your own €%d." % [left, j.who, shop.money], "button": "Take this one"})
+		{"budget": left + shop.money, "fits": true, "pick": j.pick, "title": "New memory" if role == "ram" else "Roof fans" if role == "roof" else ("A new " if role == "drive" else "A new ") + _low(role), "words": "€%d left from %s. Anything above that comes out of your own €%d." % [left, j.who, shop.money], "button": "Take this one"})
 
 func _refuse(t: String) -> void:
 	g.sfx.play("no", 60, 0.6); var old := g.page.find_child("Why", true, false) as Label
@@ -315,13 +317,13 @@ func _confirm(j: Dictionary, role: String, id: String, done: Callable) -> void:
 
 func replace(role: String) -> void:
 	buy(role, func(id: String):
-		if id == "": g.buttons(); return
+		if id == "" or id == Parts.pick.get(role) and Parts.price(role, id) == 0: g.buttons(); return # nothing instead of nothing
 		_begin_fit(role, id))
 
 
 func _begin_fit(role: String, id: String) -> void:
 	var j: Dictionary = g.job if not g.job.is_empty() else {"pick": Parts.pick.duplicate(), "made": g.faults.made, "broken": g.faults.broken, "kind": "hunt", "route": [], "ran": false}
-	j.fit = {"role": role, "id": id, "out": false}; j.ran = false; j.points = 0
+	j.fit = {"role": role, "id": id, "out": false, "old": Parts.pick.get(role, "")}; j.ran = false; j.points = 0
 	if g.job.is_empty(): spare_time = j
 	else: shop.save()
 	_fit(j)
@@ -330,7 +332,7 @@ func _begin_fit(role: String, id: String) -> void:
 func _fit(j: Dictionary) -> void:
 	var role: String = j.fit.role; g._power_now(0.0); g.monitor.visible = false; g.faults.standby.visible = false
 	for q in g.faults.leds: q.visible = false
-	g.title.text = {"paste": "Fresh paste", "gpu": "Replace the graphics card"}.get(role, "Replace the " + _low(role)); g.tip.visible = false; g.count.text = ""
+	g.title.text = {"paste": "Fresh paste", "gpu": "Replace the graphics card"}.merged({"disk": "Fit a second drive"} if role == "disk" and Parts.LIST.disk[j.fit.get("old", Parts.pick.disk)].kind == "none" else {"roof": "Fit roof fans"} if role == "roof" and Parts.LIST.roof[j.fit.get("old", Parts.pick.roof)].n == 0 else {}).get(role, "Replace the " + _low(role)); g.tip.visible = false; g.count.text = ""
 	if j.fit.out: _fit_in(j)
 	else: g.run(Swap.new(g).out(role), func(): _fit_in(j))
 
@@ -346,7 +348,7 @@ func _fit_in(j: Dictionary) -> void:
 	if role == "cooler": made.erase("film")
 	var was: bool = g.hunting; var title: String = g.title.text; g.start_at(0, "First start"); g.hunting = was; g.title.text = title; g.count.text = ""; g.tip.visible = false; _no_line()
 	for a in g.build.steps[g.index].acts.slice(0, 2): a.finish()
-	var list := Swap.new(g).into(role); made.erase("film") if role in ["cpu", "paste"] else null
+	var list := Swap.new(g).into(role, j.fit.get("old", "")); made.erase("film") if role in ["cpu", "paste"] else null
 	g.faults.edge.visible = false
 	g.run(list, func(): j.fit = {}; _save(j); _try())
 
