@@ -77,7 +77,9 @@ func _scene(q: String, where: String) -> void:
 				for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
 		"shop": Screens.shop(g, Parts.pick.duplicate())
 		"check": var p := Parts.pick.duplicate(); p["case"] = how; p.cooler = "twin"; p.cpu = "cpuC"; Screens.shop(g, p, true)
-		"options": Screens.options(g, Parts.pick.duplicate(), how)
+		"options": # options=gpu or options=gpu:gpuB, which opens that one
+			var part := how.split(":"); Screens.options(g, Parts.pick.duplicate(), part[0])
+			if part.size() > 1: (g.page.find_child(part[1], true, false).get_meta("tap") as Callable).call()
 		"next": g.practice = true; g.start_at(int(how)); g.look = g.want.duplicate()
 		"report": Screens.report(g, ["The headphone jack at the front is dead: its cable isn’t plugged in."], {"Chose “Fit the memory” when “Place the processor” comes first.": 1, "It’s the wrong way round.": 3}, true)
 		"hunt":
@@ -208,12 +210,21 @@ func _shopping() -> bool:
 	for id in ["case", "caseS"]:
 		await _wait(3); var row := g.page.find_child(id, true, false) as Control
 		if row == null: return _fail("no row for %s" % id)
-		if id == "case": (row.get_parent().get_parent() as ScrollContainer).ensure_control_visible(row); await _wait(3)
+		(row.get_parent().get_parent() as ScrollContainer).ensure_control_visible(row); await _wait(3)
 		for down in [true, false]:
 			var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down; e.position = row.get_global_rect().get_center(); e.global_position = e.position; get_viewport().push_input(e, true); await _wait(2)
+	await _wait(3)
+	if g.page.find_child("Details", true, false) == null: return _fail("a tap shows no details")
+	if not _press("Choose"): return false
+	await _wait(3)
 	if g.page.find_child("caseM", true, false) != null: return _fail("the choice was not taken")
 	_press("Go"); await _wait(3); var go := g.page.find_child("Go", true, false) as Button
 	if go.text != "Check that it fits": return _fail("a board that is too big for the case got through")
+	for r in Parts.ROLES: # every kind of part, every part, with too little money for the dear ones
+		Catalog.open(g, r, Parts.READY[r], func(_id): pass, {"budget": 100, "fits": true}); await _wait(1)
+		for id in Parts.LIST[r]:
+			(g.page.find_child(id, true, false).get_meta("tap") as Callable).call(); await _wait(1); var b := g.page.find_child("Choose", true, false) as Button
+			if b == null or b.disabled != (Parts.price(r, id) > 100 or not Parts.fits(Parts.READY.merged({r: id}, true))): return _fail("%s: the button is wrong" % id)
 	g.close_page(); return true
 
 
