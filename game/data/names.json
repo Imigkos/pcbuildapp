@@ -34,7 +34,10 @@
     "caseS": ["Lion Li", "Cub"],
     "caseM": ["NXZD", "Flow 6"],
     "caseW": ["Fractional", "Nord"],
-    "fan": ["so quiet!", "Hush 120"]
+    "fan": ["so quiet!", "Hush 120"],
+    "monitor": ["Eyeyama", "P24"],
+    "os": ["Macrosoft", "Windoors 12"],
+    "bench": ["Ember", "Kilnmark"]
   },
   "invented": {
     "sockP": ["Halden", "H5"],
@@ -70,6 +73,9 @@
     "caseS": ["Hutchby", "Small"],
     "caseM": ["Ventry", "Mesh"],
     "caseW": ["Larchmoor", "Timber"],
-    "fan": ["Hushmere", "Soft 120"]
+    "fan": ["Hushmere", "Soft 120"],
+    "monitor": ["Viewfold", "24"],
+    "os": ["Fennel", "Homestead"],
+    "bench": ["Ember", "Kilnmark"]
   }
 }
