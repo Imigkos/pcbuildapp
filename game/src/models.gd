@@ -40,6 +40,10 @@ static func name_of(id: String) -> Array:
 	return names[Parts.SOCKETS[Parts.socket()] if id == "socket" else Parts.pick.get(id, id)]
 
 
+## The name of one certain part, chosen or not.
+static func brand(id: String) -> String:
+	name_of("fan"); return " ".join(PackedStringArray(names[id]))
+
 ## Something low in the case moves up with the floor, something high stays where it is.
 static func low(y: float) -> float: return y + (Y0 + 5.2) * clampf(1.0 - y / 14.0, 0.0, 1.0)
 static func mounts() -> Array[Vector2]: return MOUNTS if Parts.own_plate() else MOUNTS_BARE
@@ -113,8 +117,8 @@ static func unmake() -> void:
 	_made.clear()
 
 static func paint(style: String) -> void:
-	Mat.SHELL = Kit.mat(0x2a3033 if style == "wood" else 0xdcd8ce, 0.52, 0.0, Kit.POWDER)
-	Mat.INNER = Kit.mat(0x4a5257 if style == "wood" else 0xc3c0b7, 0.62, 0.0, Kit.POWDER)
+	Mat.SHELL = Kit.mat(0x454e53 if style == "wood" else 0xdcd8ce, 0.52, 0.0, Kit.POWDER)
+	Mat.INNER = Kit.mat(0x5b656a if style == "wood" else 0xc3c0b7, 0.62, 0.0, Kit.POWDER)
 
 static func made(id: String, make: Callable) -> Node3D:
 	if not _made.has(id): _made[id] = make.call()
@@ -403,6 +407,7 @@ static func _board() -> Node3D:
 			var X := x + (j * 0.3 if up else 0.0); var Y := y + (0.0 if up else j * 0.3)
 			k.box(Mat.BROWN if i % 3 else Mat.CHIP, 0.11 if up else 0.2, 0.2 if up else 0.11, 0.1, X, Y, z + 0.05).box(Mat.TIN, 0.12 if up else 0.05, 0.05 if up else 0.12, 0.105, X + (0.0 if up else 0.1), Y + (0.1 if up else 0.0), z + 0.05)
 	for p in board_screws(): k.cyl(Mat.GOLD, 0.5, 0.03, p.x, p.y, z + 0.01, "z", 24).cyl(Mat.HOLE, 0.2, 0.03, p.x, p.y, z + 0.02, "z", 16)
+	for p in mounts(): k.cyl(Mat.TIN, 0.55, 0.03, S.x + p.x, S.y + p.y, z - 0.19, "z", 20).cyl(Mat.HOLE, 0.34, 0.03, S.x + p.x, S.y + p.y, z - 0.2, "z", 16)
 	for p in mounts():
 		if Parts.own_plate(): k.cyl(Mat.STEEL, 0.42, 0.3, S.x + p.x, S.y + p.y, z + 0.15, "z", 14)
 		else: k.cyl(Mat.TIN, 0.5, 0.03, S.x + p.x, S.y + p.y, z + 0.01, "z", 20).cyl(Mat.HOLE, 0.34, 0.03, S.x + p.x, S.y + p.y, z + 0.02, "z", 16)

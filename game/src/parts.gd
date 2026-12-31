@@ -62,12 +62,15 @@ static func framed() -> bool: return socket() != "O"
 static func own_plate() -> bool: return socket() in ["P", "O"]
 
 
+static func socket_name(s: String) -> String: return Models.name_of(SOCKETS[s])[1]
+
+
 ## What a shop would print on the box.
 static func spec(role: String, id: String) -> String:
 	var q: Dictionary = LIST[role][id]
 	match role:
-		"cpu": return "Socket %s  ·  up to %d W  ·  %s" % [Models.name_of(SOCKETS[q.socket])[1], q.peak, q.note]
-		"board": return "Socket %s  ·  %s, %s cm  ·  DDR%d memory" % [Models.name_of(SOCKETS[q.socket])[1], q.form, "30.5 × 24.4" if q.form == "ATX" else "24.4 × 24.4", q.ddr]
+		"cpu": return "Socket %s  ·  up to %d W  ·  %s" % [socket_name(q.socket), q.peak, q.note]
+		"board": return "Socket %s  ·  %s, %s cm  ·  DDR%d memory" % [socket_name(q.socket), q.form, "30.5 × 24.4" if q.form == "ATX" else "24.4 × 24.4", q.ddr]
 		"ram": return "DDR%d-%d  ·  2 sticks, %d GB together" % [q.ddr, q.fast, q.gb]
 		"cooler": return "%d mm tall  ·  handles about %d W  ·  %s" % [q.mm, q.keep, q.note]
 		"gpu": return "%d mm long, %d mm thick  ·  %d W  ·  %s" % [q.mm[0], q.mm[1], q.watts, "16-pin power plug" if q.plug == "16" else "8-pin power plug"]

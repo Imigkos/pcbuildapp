@@ -95,7 +95,9 @@ class Place:
 	var turn_axis := Vector3(0, 0, 1)
 	var full_turn := 4
 	var refuse := ""
-	var others: Array = [] ## wrong places: [offset, why]
+	var others: Array = [] ## wrong places: [offset, why, true when the part does go in there, as it would for real]
+	var either_way := false ## it also goes in the wrong way round
+	var wrong := -1 ## the wrong place it went into
 	var on_done := Callable()
 	var by_middle := false ## for parts that slide in sideways
 	var lift := 0.0 ## tiny plugs float this far above the thumb, so it doesn't hide them
@@ -116,7 +118,7 @@ class Place:
 	var _ticked := false
 
 	func begin() -> void:
-		node.visible = true
+		node.visible = true; wrong = -1; going = false; t = 0.0; _ticked = false
 		if box.size == Vector3.ZERO: box = shape_of(node)
 		rest.basis = pose * _turned(); rest.origin = _rest_origin(); want = rest
 		node.transform = Transform3D(rest.basis, rest.origin + _local_dir(g.cam_basis_wanted().y) * -9.0)
@@ -183,10 +185,12 @@ class Place:
 		if not _moved:
 			if refuse != "": turns = (turns + 1) % full_turn; rest.basis = pose * _turned(); rest.origin = _rest_origin(); want = rest; g.sfx.play("tick", 10, 0.4)
 			else: g.nudge()
-		elif at >= 0: g.refuse(others[at][1])
-		elif at == -1:
-			if turns % full_turn != 0: g.refuse(refuse)
-			else: going = true; _clock = 0.0; want = Transform3D(to.basis, _home(HOVER))
+		elif at >= 0 and (others[at] as Array).size() < 3: g.refuse(others[at][1])
+		elif at == -1 and turns % full_turn != 0 and not either_way: g.refuse(refuse)
+		elif at != -2: wrong = at; going = true; _clock = 0.0; want = _end(HOVER)
+
+	## Where it is on its way in. Only different from the right place after a mistake.
+	func _end(k: float) -> Transform3D: return Transform3D(_turned() if either_way else to.basis, _home(k) + (others[wrong][0] as Vector3 if wrong >= 0 else Vector3.ZERO))
 
 	func cancel() -> void: held = false; over = -2; want = rest
 	func tap(_at: Vector2) -> void: g.nudge()
@@ -207,10 +211,10 @@ class Place:
 			if not _ticked: _ticked = true; g.sfx.play("tick", 12, 0.35)
 		else: t = lerpf(stop, 1.0, (_clock - push - stall) / 0.05)
 		if t >= 1.0: _seat()
-		else: node.transform = node.transform.interpolate_with(Transform3D(to.basis, _home(t)), minf(0.4 + _clock * 6.0, 1.0))
+		else: node.transform = node.transform.interpolate_with(_end(t), minf(0.4 + _clock * 6.0, 1.0))
 
 	func _seat() -> void:
-		t = 1.0; done = true; node.transform = to; g.sfx.play(clip, 45, 0.85); g.burst(spot()); g.bump(_parent().basis * -out.normalized())
+		t = 1.0; done = true; node.transform = _end(1.0); g.sfx.play(clip, 45, 0.85); g.burst(spot() if wrong < 0 else wrong_spot(others[wrong])); g.bump(_parent().basis * -out.normalized())
 		if on_done.is_valid(): on_done.call()
 
 	func marks(h: Hints) -> void:

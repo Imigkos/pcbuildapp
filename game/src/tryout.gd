@@ -29,12 +29,14 @@ func _wait(n: int) -> void:
 
 
 func _pictures(where: String) -> void:
+	Parts.apply(Parts.samples()[int(OS.get_environment("PART"))]); g.faults.made = {}
 	var list := OS.get_environment("STEPS").split(",", false)
 	if list.is_empty():
 		for i in g.build.steps.size(): list.append(str(i))
 	await _wait(3)
 	if OS.get_environment("STEPS") == "": await _snap(where + "/front.png")
 	for q in list:
+		if "=" in q: await _scene(q, where); continue
 		var i := int(q.split(":")[0]); var n := int(q.split(":")[1]) if ":" in q else 0
 		g.start_at(i)
 		for k in n:
@@ -65,6 +67,38 @@ func _hold_half() -> void:
 		for k in 60: a.cable._process(0.0167)
 
 
+## Pages and faults: shop=, check=caseS, options=gpu, next=8, report=, hunt=cpu:failed (or :look, :close, :fix, :bios)
+func _scene(q: String, where: String) -> void:
+	var what := q.split("=")[0]; var how := q.split("=")[1]; g.close_page()
+	match what:
+		"front":
+			Parts.apply(Parts.samples()[int(how)]); g._reset_parts(); g.front_page(); g.look = g.want.duplicate()
+			for k in 90:
+				for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
+		"shop": Screens.shop(g, Parts.pick.duplicate())
+		"check": var p := Parts.pick.duplicate(); p["case"] = how; p.cooler = "twin"; p.cpu = "cpuC"; Screens.shop(g, p, true)
+		"options": Screens.options(g, Parts.pick.duplicate(), how)
+		"next": g.practice = true; g.start_at(int(how)); g.look = g.want.duplicate()
+		"report": Screens.report(g, ["The headphone jack at the front is dead: its cable isn’t plugged in."], {"Chose “Fit the memory” when “Place the processor” comes first.": 1, "It’s the wrong way round.": 3}, true)
+		"hunt":
+			var id := how.split(":")[0]; var stop := how.split(":")[1]; g.start_hunt(); g.faults.made.clear(); g.faults.put(id)
+			g.start_at(g.step_of("First start")); g.act_i = 2; g._begin(); g._power_now(0.0); var b: Faults.Boot = g.act; b._press(); g._power_now(1.0 if b.s.stage > 1 else 0.0)
+			for k in 700:
+				if b.state != "waking": break
+				b.tick(0.016)
+			if stop in ["look", "close", "fix"]:
+				if b.state == "bios": b.from_bios()
+				else: b.look()
+				g._power_now(0.0)
+				if stop != "look":
+					var at: String = b.f.places(b.s.stage).filter(b.f.wrong_at)[0]; b.place = at; b.state = "close"; g.want = b.f.looks.get(at, b.f.homes[at][2]).duplicate(); b.say(b.f.check_text(at)); g.buttons()
+					if stop == "fix": b.pressed(0)
+			for k in 70:
+				for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
+				if b.state == "fix": b.tick(0.016)
+	await _snap("%s/%s.png" % [where, q.replace("=", "-").replace(":", "-")]); g.practice = false
+
+
 func _snap(file: String) -> void:
 	g.look = g.want.duplicate(); g.moved(); await _wait(6)
 	get_viewport().get_texture().get_image().save_png(file)
@@ -84,8 +118,8 @@ func _drag(from: Vector2, goal: Vector2) -> void:
 func _tap(at: Vector2) -> void:
 	_touch(at, true); await _wait(3); _touch(at, false)
 
-func _fail(why: String) -> void:
-	print("TOUCH FAILED at step %d action %d (%s): %s" % [g.index + 1, g.act_i + 1, g.hint.text, why]); get_tree().quit(1)
+func _fail(why: String) -> bool:
+	print("TOUCH FAILED at step %d action %d (%s): %s" % [g.index + 1, g.act_i + 1, g.hint.text, why]); get_tree().quit(1); return false
 
 
 ## Everything to tap has to be on the screen, above the words and within reach of a thumb.
@@ -95,96 +129,223 @@ func _in_reach(a, at: Vector3, what: String) -> Vector2:
 	return q
 
 
+## Waits until the camera has arrived and the action is ready.
+func _settle() -> void:
+	await _wait(1)
+	for i in 400:
+		if g._wait <= 0.0 and g.look.at.distance_to(g.want.at) < 0.15 and absf(g.look.yaw - g.want.yaw) < 0.006 and absf(g.look.dist - g.want.dist) < 0.3 and absf(g.look.tilt - g.want.tilt) < 0.006: break
+		await _wait(1)
+	await _wait(20)
+
+
+func _press(id: String) -> bool:
+	var b := g.root_ui.find_child(id, true, false) as Button
+	if b == null: return _fail("there is no button %s" % id)
+	b.pressed.emit(); return true
+
+
+## PART=n plays the n-th sample of chosen parts. PRACTICE=1 plays without hints. SKIP=1 leaves out everything that can be left out and then finds it.
+## FAULT=1 plays the game of finding a fault, once for every fault.
 func _play() -> void:
 	Engine.max_fps = 0
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED; get_window().size = Vector2i(1080, 2340)
-	await _wait(2); g.start_at(int(OS.get_environment("FROM"))); var began := Time.get_ticks_msec(); var shown := 0
+	await _wait(2); var began := Time.get_ticks_msec()
+	if not _rules() or not await _shopping(): return
+	Parts.apply(Parts.samples()[int(OS.get_environment("PART"))]); g.faults.made = {}; g.practice = OS.get_environment("PRACTICE") != ""
+	if OS.get_environment("FAULT") != "": await _hunt(); return
+	g.missed = {}; g.start_at(int(OS.get_environment("FROM"))); var skipping := OS.get_environment("SKIP") != ""; var asked := 0; var skipped := 0
 	while not g.finished:
-		await _wait(1)
-		for i in 400: # wait for the camera and for the action to be ready
-			if g._wait <= 0.0 and g.look.at.distance_to(g.want.at) < 0.15 and absf(g.look.yaw - g.want.yaw) < 0.006 and absf(g.look.dist - g.want.dist) < 0.3 and absf(g.look.tilt - g.want.tilt) < 0.006: break
-			await _wait(1)
+		await _settle()
+		if g.finished: break
+		if g.practice and g.act == null:
+			var i: int = g.index; asked += 1
+			if g.choices.get_child_count() != 3: _fail("no three steps to choose from"); return
+			for q in g.choices.get_children(): if q.name != "Step%d" % i and asked == 2: (q as Button).pressed.emit(); break
+			if g.act != null: _fail("a wrong step was taken"); return
+			(g.choices.get_node("Step%d" % i) as Button).pressed.emit(); continue
 		var a = g.act
 		if a == null: break
 		if OS.get_environment("LOUD") != "": print("%d.%d %s" % [g.index + 1, g.act_i + 1, a.hint])
-		await _wait(20)
-		if a is Acts.Place:
-			var mid := func() -> Vector2: return a.on_screen(a.node.global_transform * a.box.get_center())
-			var up := func() -> Vector2: # from the end that has to meet the slot to where the thumb holds the part
-				if a.lift > 0.0: return Vector2(0, a.lift)
-				var m: Vector3 = a.path(0.0); return a.on_screen(m) - a.on_screen(m + a._parent().basis * (a._aim() - a._mid()))
-			var gap: float = mid.call().distance_to(a.on_screen(a.spot()))
-			if gap < 170: print("  note: step %d action %d waits only %d from its slot" % [g.index + 1, g.act_i + 1, gap])
-			for k in a.others.size(): # every wrong place must be refused, also when it is right next to the right one
-				await _drag(_in_reach(a, a.node.global_transform * a.box.get_center(), "the part"), a.on_screen(a.wrong_spot(a.others[k])) + up.call())
-				var o: int = a.over; _touch(_last, false); await _wait(40)
-				if o != k or a.going or a.done: return _fail("wrong place %d was taken as %d" % [k, o])
-			if a.refuse != "":
-				await _drag(mid.call(), a.on_screen(a.spot()) + up.call()); _touch(_last, false); await _wait(40)
-				if a.going or a.done: return _fail("went in the wrong way round")
-				for i in 4:
-					if a.turns % a.full_turn == 0: break
-					await _tap(mid.call()); await _wait(30)
-				if a.turns % a.full_turn != 0: return _fail("could not turn it")
-			await _drag(_in_reach(a, a.node.global_transform * a.box.get_center(), "the part"), Vector2(540, 420)); _touch(_last, false); await _wait(40)
-			if a.on_screen(a.spot()).distance_to(Vector2(540, 420)) > 400 and (a.going or a.done): return _fail("went in from far away")
-			if not a.done:
-				await _drag(mid.call(), _in_reach(a, a.spot(), "the slot") + up.call())
-				if a.over != -1: return _fail("did not line up over the slot")
-				_touch(_last, false)
-				if not a.going: return _fail("letting go over the slot did nothing")
-		elif a is Acts.Pull:
-			_touch(_in_reach(a, a.path(a.t), "the grip"), true)
-			if not a.held: return _fail("could not grab it")
-			for n in 260:
-				if a.done or not a.held: break
-				var u: Vector2 = a.on_screen(a.path(minf(a.t + 0.04, 1.0))) - a.on_screen(a.path(minf(a.t, 0.96)))
-				_move(_last + (u.normalized() if u.length() > 1.6 else Vector2.DOWN) * 14); await _wait(1)
-			if a.held and not a.done: return _fail("stuck at %.2f" % a.t)
-			_touch(_last, false)
-		elif a is Acts.Screws:
-			for i in a.list.size(): _in_reach(a, a._at(i), "screw %d" % i)
-			if not a.fingers:
-				_touch(_in_reach(a, g.driver.global_transform * Vector3(0, 0, 11), "the screwdriver"), true)
-				if not a.held: return _fail("could not pick up the screwdriver")
-			var order := range(a.list.size())
-			if a.first >= 0: order.erase(a.first); order.push_front(a.first)
-			for i in order:
-				var to: Vector2 = a.on_screen(a._at(i))
-				if a.fingers: _touch(to, true)
-				else: _move(to - a.grip)
-				for n in 200:
-					await _wait(1)
-					if a.done or a.turn[i] >= 1.0: break
-				if a.turn[i] < 1.0: return _fail("screw %d stopped at %.2f" % [i, a.turn[i]])
-				var others := 0
-				for k in a.turn: others += 1 if k > 0.0 and k < 1.0 else 0
-				await _wait(12)
-				for k in a.turn: others += 1 if k > 0.0 and k < 1.0 else 0
-				if others > 0: return _fail("another screw was left half done after screw %d" % i)
-				if a.fingers: _touch(to, false)
-			_touch(_last, false)
-		elif a is Acts.Press:
-			for i in a.spots.size(): await _tap(_in_reach(a, a.parent.global_transform * a.spots[i], "spot %d" % i)); await _wait(20)
-		elif a is Acts.Paste:
-			_touch(Vector2(500, 1200), true)
-			while a.amount < 0.5: await _wait(1)
-			_touch(Vector2(500, 1200), false)
-		elif a is Acts.Tap:
-			var n: int = a.spots.size()
-			for i in n:
-				if a.done: break
-				await _tap(_in_reach(a, a.parent.global_transform * a.spots[i][0], "spot %d" % i)); await _wait(8)
-		elif a is Acts.Page:
-			for i in 2:
-				(g.page.find_child("Go", true, false) as Button).pressed.emit(); await _wait(4)
+		if a is Faults.Boot:
+			if not await _boot(a): return
+		elif skipping and a.has_meta("slip") and not (a is Acts.Place and a.either_way):
+			if a is Acts.Press: await _tap(a.on_screen(a.parent.global_transform * a.spots[0])); await _wait(30)
+			if not g.again.visible: _fail("can't be left out"); return
+			g._pressed_again(); skipped += 1
+		elif skipping and a is Acts.Place and a.either_way:
+			await _drag(a.on_screen(a.node.global_transform * a.box.get_center()), a.on_screen(a.spot())); _touch(_last, false)
+		elif not await _do(a): return
 		for i in 900:
 			if a.done: break
 			await _wait(1)
-		if not a.done: return _fail("not finished")
+		if not a.done: _fail("not finished"); return
 		await _wait(2)
 	var top := 0.0; var who := ""
 	for id in g.build.c:
 		if g.build.c[id].bend() > top: top = g.build.c[id].bend(); who = id
 	print("sharpest bend %d degrees (%s)" % [rad_to_deg(top), who])
+	if skipping: print("left out %d, still wrong at the end: %s" % [skipped, g.faults.leftovers()])
+	elif not g.faults.made.is_empty(): _fail("mistakes nobody made: %s" % g.faults.made); return
+	if g.practice: print("missed: %s" % g.missed)
 	print("TOUCH OK, %d steps, %d s" % [g.build.steps.size(), (Time.get_ticks_msec() - began) / 1000]); Models.forget(); get_tree().quit()
+
+
+## The fit rules: every sample has to fit, and each kind of misfit has to be noticed.
+func _rules() -> bool:
+	for q in Parts.samples():
+		if not Parts.fits(q): return _fail("a sample does not fit: %s %s" % [q, Parts.check(q)])
+	for t in [["cpu", "cpuC", "cpu"], ["ram", "ramD4", "ram"], ["case", "caseS", "board"], ["psu", "psuS", "psu"]]:
+		var q := Parts.READY.duplicate(); q[t[0]] = t[1]
+		if not Parts.check(q).any(func(w): return w[0] == t[2] and w[1]): return _fail("%s should not fit" % t[1])
+	var tight: Dictionary = Parts.samples()[5]; tight.cooler = "twin"; tight.gpu = "gpuD"
+	if Parts.check(tight).filter(func(w): return w[1]).size() != 2: return _fail("the small case took a cooler or a card that is too big")
+	return true
+
+
+## Real taps on the page where you choose parts.
+func _shopping() -> bool:
+	Screens.shop(g, Parts.READY.duplicate())
+	for id in ["case", "caseS"]:
+		await _wait(3); var row := g.page.find_child(id, true, false) as Control
+		if row == null: return _fail("no row for %s" % id)
+		if id == "case": (row.get_parent().get_parent() as ScrollContainer).ensure_control_visible(row); await _wait(3)
+		for down in [true, false]:
+			var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down; e.position = row.get_global_rect().get_center(); e.global_position = e.position; get_viewport().push_input(e, true); await _wait(2)
+	if g.page.find_child("caseM", true, false) != null: return _fail("the choice was not taken")
+	_press("Go"); await _wait(3); var go := g.page.find_child("Go", true, false) as Button
+	if go.text != "Check that it fits": return _fail("a board that is too big for the case got through")
+	g.close_page(); return true
+
+
+func _hunt() -> void:
+	var n := 0
+	for id in ["mains", "main", "panel", "cpu", "ram0", "ram1", "gpu", "screen", "film", "cpufan", "rear", "fan0", "dir_rear", "dir0", "panel:0", "panel:1", "panel:2", "panel:3", "screen:0", "cpufan:0"]:
+		g.start_hunt(); g.faults.made.clear(); var name: String = id.split(":")[0]
+		g.faults.put(name); if ":" in id: g.faults.made[name] = int(id.split(":")[1])
+		elif name in ["panel", "screen", "cpufan"]: g.faults.made[name] = "out"
+		g.start_at(g.step_of("First start")); g.act_i = 2; g._begin()
+		if g.act == null or not await _boot(g.act): return
+		await _wait(60)
+		if not g.finished or not g.faults.made.is_empty(): _fail("%s was not put right: %s" % [id, g.faults.made]); return
+		n += 1; print("  found and fixed: %s" % id)
+	print("TOUCH OK, %d faults" % n); Models.forget(); get_tree().quit()
+
+
+## Starts the PC, reads what it does, looks, fixes, and tries again until nothing is wrong.
+func _boot(b: Faults.Boot) -> bool:
+	var f: Faults = g.faults; var fine := false
+	for round in 150:
+		await _settle()
+		if b.done: return true
+		match b.state:
+			"ready":
+				await _tap(_in_reach(b, g.pc.global_transform * b.button, "the power button"))
+				for i in 900:
+					if b.state in ["failed", "bios"]: break
+					await _wait(1)
+				if not b.state in ["failed", "bios"]: return _fail("nothing came of pressing the button")
+				if b.state == "failed" and f.symptom().stage == 3: return _fail("a fault without a fault")
+			"failed": b.pressed(1); b.pressed(0)
+			"bios":
+				if f.places(3).any(f.wrong_at):
+					if not _press("Look"): return false
+				else:
+					for i in 2: _press("Go"); await _wait(4)
+					return true
+			"look":
+				var all := f.places(b.s.stage); var bad := all.filter(f.wrong_at)
+				if bad.is_empty(): return _fail("nothing to find here: %s" % f.made)
+				var id: String = bad[0]
+				if not fine: # a place that is all right, once
+					fine = true; var good := all.filter(func(q): return not f.wrong_at(q)); if not good.is_empty(): id = good[0]
+				await _tap(_in_reach(b, b._spot(id), id))
+				if b.place != id: return _fail("tapped %s and got %s" % [id, b.place])
+			"close":
+				if not f.wrong_at(b.place): b.pressed(0); b.pressed(1); continue
+				b.pressed(0)
+				if b.state != "fix": return _fail("could not fix %s" % b.place)
+			"fix":
+				var a = b.todo[0][0]
+				if OS.get_environment("LOUD") != "": print("    fix: %s" % a.hint)
+				if not await _do(a): return false
+				for i in 300:
+					if b.todo.is_empty() or b.todo[0][0] != a: break
+					await _wait(1)
+	return _fail("never got it running: %s" % f.made)
+
+
+## Does one action with the thumb.
+func _do(a) -> bool:
+	if a is Acts.Place:
+		var mid := func() -> Vector2: return a.on_screen(a.node.global_transform * a.box.get_center())
+		var up := func() -> Vector2: # from the end that has to meet the slot to where the thumb holds the part
+			if a.lift > 0.0: return Vector2(0, a.lift)
+			var m: Vector3 = a.path(0.0); return a.on_screen(m) - a.on_screen(m + a._parent().basis * (a._aim() - a._mid()))
+		var gap: float = mid.call().distance_to(a.on_screen(a.spot()))
+		if gap < 170: print("  note: step %d action %d waits only %d from its slot" % [g.index + 1, g.act_i + 1, gap])
+		for k in a.others.size(): # every wrong place must be refused, also when it is right next to the right one
+			await _drag(_in_reach(a, a.node.global_transform * a.box.get_center(), "the part"), a.on_screen(a.wrong_spot(a.others[k])) + up.call())
+			var o: int = a.over
+			if (a.others[k] as Array).size() > 2: a.cancel() # this one would go in, as it does for real
+			_touch(_last, false); await _wait(40)
+			if o != k or a.going or a.done: return _fail("wrong place %d was taken as %d" % [k, o])
+		if a.refuse != "":
+			if not a.either_way:
+				await _drag(mid.call(), a.on_screen(a.spot()) + up.call()); _touch(_last, false); await _wait(40)
+				if a.going or a.done: return _fail("went in the wrong way round")
+			for i in 4:
+				if a.turns % a.full_turn == 0: break
+				await _tap(mid.call()); await _wait(30)
+			if a.turns % a.full_turn != 0: return _fail("could not turn it")
+		var away := Vector2(540, 420); var near: Array = a.others.map(func(o): return a.wrong_spot(o)) + [a.spot()]
+		if near.all(func(q): return a.on_screen(q).distance_to(away) > 400):
+			await _drag(mid.call(), away); _touch(_last, false); await _wait(40)
+			if a.going or a.done: return _fail("went in from far away")
+		if not a.done:
+			await _drag(mid.call(), _in_reach(a, a.spot(), "the slot") + up.call())
+			if a.over != -1: return _fail("did not line up over the slot")
+			_touch(_last, false)
+			if not a.going: return _fail("letting go over the slot did nothing")
+	elif a is Acts.Pull:
+		_touch(_in_reach(a, a.path(a.t), "the grip"), true)
+		if not a.held: return _fail("could not grab it")
+		for n in 260:
+			if a.done or not a.held: break
+			var u: Vector2 = a.on_screen(a.path(minf(a.t + 0.04, 1.0))) - a.on_screen(a.path(minf(a.t, 0.96)))
+			_move(_last + (u.normalized() if u.length() > 1.6 else Vector2.DOWN) * 14); await _wait(1)
+		if a.held and not a.done: return _fail("stuck at %.2f" % a.t)
+		_touch(_last, false)
+	elif a is Acts.Screws:
+		for i in a.list.size(): _in_reach(a, a._at(i), "screw %d" % i)
+		if not a.fingers:
+			_touch(_in_reach(a, g.driver.global_transform * Vector3(0, 0, 11), "the screwdriver"), true)
+			if not a.held: return _fail("could not pick up the screwdriver")
+		var order := range(a.list.size())
+		if a.first >= 0: order.erase(a.first); order.push_front(a.first)
+		for i in order:
+			var to: Vector2 = a.on_screen(a._at(i))
+			if a.fingers: _touch(to, true)
+			else: _move(to - a.grip)
+			for n in 200:
+				await _wait(1)
+				if a.done or a.turn[i] >= 1.0: break
+			if a.turn[i] < 1.0: return _fail("screw %d stopped at %.2f" % [i, a.turn[i]])
+			var others := 0
+			for k in a.turn: others += 1 if k > 0.0 and k < 1.0 else 0
+			await _wait(12)
+			for k in a.turn: others += 1 if k > 0.0 and k < 1.0 else 0
+			if others > 0: return _fail("another screw was left half done after screw %d" % i)
+			if a.fingers: _touch(to, false)
+		_touch(_last, false)
+	elif a is Acts.Press:
+		for i in a.spots.size(): await _tap(_in_reach(a, a.parent.global_transform * a.spots[i], "spot %d" % i)); await _wait(20)
+	elif a is Acts.Paste:
+		_touch(Vector2(500, 1200), true)
+		while a.amount < 0.5: await _wait(1)
+		_touch(Vector2(500, 1200), false)
+	elif a is Acts.Tap:
+		var n: int = a.spots.size()
+		for i in n:
+			if a.done: break
+			await _tap(_in_reach(a, a.parent.global_transform * a.spots[i][0], "spot %d" % i)); await _wait(8)
+	return true
