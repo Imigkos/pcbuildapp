@@ -30,7 +30,7 @@ func screws(id: String, places: Array, out: Vector3, parent: Node3D, r := 0.4, t
 
 func cable(id: String, kind: String, parent: Node3D, src: Vector3, dir: Vector3, spec: Array) -> void:
 	var q := Cable.new(); parent.add_child(q); q.visible = false
-	q.setup(spec[0], spec[1], spec[2], spec[3], spec[4] if spec.size() > 4 else Color("23292d"), spec[5] if spec.size() > 5 else Color("f0552f"), spec.size() < 7)
+	q.setup(spec[0], spec[1], spec[2], spec[3], spec[4] if spec.size() > 4 else Color(Parts.of("cables").tint * 256 + 255), spec[5] if spec.size() > 5 else Color(Parts.of("cables").tint2 * 256 + 255), spec.size() < 7)
 	q.src = src; q.src_dir = dir; c[id] = q
 	loose("plug_" + id, M.plug() if kind == "gpu" else M.plug_of(kind), parent)
 

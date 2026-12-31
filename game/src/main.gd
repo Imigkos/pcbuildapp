@@ -76,6 +76,7 @@ func _ready() -> void:
 	front_page()
 	print("front page ready in %d ms" % (Time.get_ticks_msec() - t0))
 	if not OS.has_feature("mobile"):
+		if OS.get_environment("ICONS") != "": var t: Node = load("res://src/icon_maker.gd").new(); t.g = self; add_child(t); return
 		if OS.get_environment("SHOT") + OS.get_environment("TOUCH") + OS.get_environment("SHOP") != "":
 			var t: Node = preload("res://src/tryshop.gd").new() if OS.get_environment("TOUCH") == "shop" or OS.get_environment("SHOP") != "" else preload("res://src/tryout.gd").new(); t.g = self; add_child(t)
 
@@ -276,6 +277,7 @@ func _begin() -> void:
 	var v: Dictionary = act.view if not act.view.is_empty() else s.view
 	want = v.duplicate()
 	if act.has_meta("before"): (act.get_meta("before") as Callable).call()
+	work.tools(act)
 	quiet = practice and not (act is Acts.Show or act is Acts.Page or act is Faults.Boot)
 	hint.text = "" if quiet else act.hint; act.begin(); _say_for = 0.0; held = false; strayed = true; moved(); buttons()
 
@@ -307,7 +309,7 @@ func run(list: Array, end: Callable) -> void: queue = list; queue_end = end; _be
 func _begin_queued() -> void:
 	var q: Array = queue[0]; act = q[0]; act.g = self; act.done = false; driver.visible = false; quiet = false; _wait = 0.0; want = (q[1] as Dictionary).duplicate()
 	if (q[2] as Callable).is_valid(): (q[2] as Callable).call()
-	hint.text = act.hint; act.begin(); _say_for = 0.0; held = false; strayed = true; moved(); buttons()
+	work.tools(act); hint.text = act.hint; act.begin(); _say_for = 0.0; held = false; strayed = true; moved(); buttons()
 
 ## Go to the next step that has to be done by hand. The ones in between are still done from before.
 func _follow_route() -> void:
@@ -356,7 +358,7 @@ func swap(role: String) -> void: work.replace(role)
 func replace_part() -> void: work.replace_part()
 
 ## The monitor reports every benchmark here.
-func tested(_result: Dictionary) -> void: pass
+func tested(result: Dictionary) -> void: work.tested(result)
 
 ## A ring that bursts where something clicked in.
 func burst(at: Vector3, big := 1.0) -> void: hints.pops.append([cam.unproject_position(at), 0.0, big])

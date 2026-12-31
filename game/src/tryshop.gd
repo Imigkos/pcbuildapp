@@ -21,9 +21,11 @@ func _all() -> void:
 	var roles := OS.get_environment("ROLE").split(",", false); if roles.is_empty(): roles = PackedStringArray(Shop.SWAPS + ["paste"])
 	var n := 0
 	for role in roles:
+		if role == "build": continue
 		for pick in ([Parts.READY, Parts.samples()[3]] if OS.get_environment("ROLE") == "" else [Parts.samples()[int(OS.get_environment("PART"))]]):
 			if not await _change(role, Parts.whole(pick)): return
 			n += 1; print("  changed by hand: %s" % role)
+	if (roles.size() > 3 or "build" in roles) and not await _order(): return
 	print("TOUCH OK, %d parts changed" % n); Models.forget(); get_tree().quit()
 
 
@@ -81,6 +83,34 @@ func _change(role: String, pick: Dictionary) -> bool:
 	var before := s.money; _press("Hand"); await _wait(2)
 	if s.money != before + j.fee + roundi(j.fee * 0.25 / 5.0) * 5: return _fail("paid %d for a fee of %d" % [s.money - before, j.fee])
 	_press("Go"); await _wait(2); return true
+
+
+## A whole new PC for a client: choose, buy, build all steps, start, close, hand over. Goes away and comes back once.
+func _order() -> bool:
+	_fresh(); var s: Shop = w.shop; var j: Dictionary = s.make("build"); var pick := Parts.whole(Parts.samples()[1]); j.budget = Parts.cost(pick) + 20; j.need = {"score": int(Shop.score(pick) * 0.9)}
+	s.driver = true; s.offers[0] = j; w.open(); w.client(j); await w._accept(j); w.choose(j, Parts.READY.duplicate(), true); await _wait(2)
+	if (g.page.find_child("Go", true, false) as Button).text != "Check that it fits": return _fail("a PC over the budget could be bought")
+	w.choose(j, pick, true); await _wait(2); _press("Go"); await _wait(2); var away := false
+	for n in 400:
+		await _settle(); var a = g.act
+		if g.page != null and j.ran: break
+		if a == null: continue
+		if g.index == 12 and not away:
+			away = true; w.leave(); await _wait(3); w.open(); w.start(j); await _wait(2)
+			if g.index != 12: return _fail("the build did not go on where it was")
+			continue
+		if a is Faults.Boot:
+			if not await _boot(a): return false
+		elif not await _do(a): return false
+		for i in 900:
+			if a.done: break
+			await _wait(1)
+		if not a.done: return _fail("not finished")
+		await _wait(2)
+	if not j.ran: return _fail("the new PC never got ready")
+	var before := s.money; _press("Hand"); await _wait(2)
+	if s.money <= before or s.stars != [5]: return _fail("not paid for a good new PC: %s" % [s.stars])
+	print("  built, sold and paid"); return true
 
 
 ## Drawing is slow without a graphics chip, so only the last frames before a picture are drawn. Needs --fixed-fps 60.

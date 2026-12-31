@@ -45,7 +45,7 @@ func _pair(into: Control, left: String, right: String, color := PALE, size := 40
 	var a := _text(h, size, 500, SOFT, left); a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var b := _text(h, size, 700, color, right); b.autowrap_mode = TextServer.AUTOWRAP_OFF; b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-static func star_text(n: float) -> String: return "%.1f of 5" % n
+static func _points(n: int) -> String: return Parts._dots(n) + " points"
 
 ## Five stars drawn as shapes, because the typeface has none.
 class Stars:
@@ -67,7 +67,7 @@ func _photo(j: Dictionary) -> Texture2D:
 func _picture(into: Control, j: Dictionary, tall: float) -> void:
 	var t := _photo(j)
 	if t == null: return
-	var r := TextureRect.new(); r.texture = t; r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; r.custom_minimum_size = Vector2(0, tall); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; r.clip_contents = true; into.add_child(r)
+	var r := TextureRect.new(); r.texture = t; r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; r.custom_minimum_size = Vector2(0, tall); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; r.clip_contents = true; into.add_child(r)
 
 func _building(j: Dictionary) -> bool: return j.get("kind") == "build" and j.step < g.build.steps.size()
 
@@ -95,7 +95,7 @@ func open() -> void:
 	_text(list, 44, 700, PALE, "Waiting for you")
 	for j in shop.offers:
 		var c := _card(list, "Offer%d" % j.id, Color("18272c"), func(): client(j))
-		_pair(c, "%s  ·  %s" % [j.who, KIND[j.kind]], "up to €%d" % j.budget, GOLD)
+		_pair(c, "%s  ·  %s" % [j.who, KIND[j.kind]], "up to " + Catalog.money(j.budget), GOLD)
 		_text(c, 42, 500, PALE, "“%s”" % j.say)
 	if not shop.driver:
 		var c := _card(list, "Driver", Color("131f23"), _buy_driver); _pair(c, "Electric screwdriver", "€%d" % Shop.DRIVER_COST, PALE if shop.money >= Shop.DRIVER_COST else GREY); _text(c, 36, 500, GREY, "Turns every screw in half the time.")
@@ -114,7 +114,7 @@ func _shelf(list: Control) -> void:
 		if i >= shop.spaces: does = _buy_space
 		elif not j.is_empty(): does = func(): show_job(j)
 		var c := _card(row, "Space%d" % i, Color("1b2d33") if not j.is_empty() else Color("111c20"), does)
-		var p: Control = c.get_parent(); p.size_flags_horizontal = Control.SIZE_EXPAND_FILL; p.custom_minimum_size = Vector2(0, 640); p.size_flags_stretch_ratio = 1.0; c.custom_minimum_size.x = 10
+		var p: Control = c.get_parent(); p.size_flags_horizontal = Control.SIZE_EXPAND_FILL; p.custom_minimum_size = Vector2(0, 640 if shop.jobs.any(func(q): return not q.is_empty()) else 300); p.size_flags_stretch_ratio = 1.0; c.custom_minimum_size.x = 10
 		if not j.is_empty():
 			_picture(c, j, 400); _text(c, 44, 700, PALE, j.who); _text(c, 35, 600, GREEN if j.ran else GOLD, status(j))
 		elif i < shop.spaces: _text(c, 44, 700, GREY, "Free space"); _text(c, 35, 500, GREY, "Pick a client below.")
@@ -142,7 +142,7 @@ func _parts(list: Control, j: Dictionary) -> void:
 func client(j: Dictionary) -> void:
 	var v := Screens._sheet(g); _head(v, j); var list := Screens._scroll(v)
 	var c := _card(list, "Deal", Color("18272c")); _pair(c, "Can spend on parts", "€%d" % j.budget, GOLD); _pair(c, "Pays you for the work", "€%d" % j.fee, GREEN)
-	if j.need.has("score"): _pair(c, "Benchmark", "%d points" % j.need.score)
+	if j.need.has("score"): _pair(c, "Benchmark", _points(j.need.score))
 	if j.need.has("noise"): _pair(c, "At most", "%d dB" % j.need.noise)
 	if j.kind == "build": _text(list, 40, 500, SOFT, "You choose every part, build it by hand and hand it over running.")
 	else: _text(list, 44, 700, PALE, "The PC"); _parts(list, j)
@@ -161,7 +161,7 @@ func show_job(j: Dictionary) -> void:
 	g.see(false); var v := Screens._sheet(g); _head(v, j); var list := Screens._scroll(v); _picture(list, j, 620)
 	var c := _card(list, "Deal", Color("18272c")); _pair(c, status(j), "")
 	_pair(c, "Left to spend", "€%d of €%d" % [maxi(Shop.left(j), 0), j.budget], GOLD)
-	if j.need.has("score"): _pair(c, "Benchmark wanted", "%d points" % j.need.score); _pair(c, "This PC", "%d points" % Shop.score(j.pick, j.made, j.broken) if j.ran else "not tested yet")
+	if j.need.has("score"): _pair(c, "Benchmark wanted", _points(j.need.score)); _pair(c, "This PC", _points(j.points) if j.get("points", 0) > 0 else "not tested yet")
 	if j.need.has("noise"): _pair(c, "At most", "%d dB" % j.need.noise)
 	var chosen: bool = j.kind != "build" or not j.bought.is_empty()
 	if chosen: _text(list, 44, 700, PALE, "The PC"); _parts(list, j)
@@ -185,8 +185,8 @@ func choose(j: Dictionary, pick: Dictionary, checked := false) -> void:
 	var v := Screens._sheet(g); var found := Parts.check(pick) if checked else []; var sum := Parts.cost(pick); var over: bool = sum > j.budget; var bad := found.any(func(q): return q[1])
 	_text(v, 60, 700, PALE, "A PC for %s" % j.who)
 	_text(v, 38, 500, SOFT, "“%s”" % j.say)
-	_pair(v, "All parts together", "€%d of €%d" % [sum, j.budget], Screens.BAD if over else GREEN, 46)
-	if checked and not bad: _pair(v, "About", "%d points%s" % [Shop.score(pick), ", %d dB" % roundi(Perf.of(pick).noise) if j.need.has("noise") else ""], PALE, 46)
+	_pair(v, "All parts together", "%s of %s" % [Catalog.money(sum), Catalog.money(j.budget)], Screens.BAD if over else GREEN, 46)
+	if checked and not bad: _pair(v, "About", "%s%s" % [_points(Shop.score(pick)), ", %d dB" % roundi(Perf.of(pick).noise) if j.need.has("noise") else ""], PALE, 46)
 	var list := Screens._scroll(v)
 	for r in Parts.ROLES:
 		var mine := found.filter(func(q): return q[0] == r); var worst := mine.any(func(q): return q[1]); var n := Parts.fans_in(pick) if r == "fan" else 1; var eur := Shop.price(r, pick[r]) * n
@@ -195,7 +195,8 @@ func choose(j: Dictionary, pick: Dictionary, checked := false) -> void:
 		if not mine.is_empty(): _text(top, 34, 600, Screens.BAD if worst else Screens.WARN, "\n".join(PackedStringArray(mine.map(func(q): return q[2]))))
 	if checked and not bad and not over: Screens._button(g, v, "Go", "Buy them for €%d" % sum, true, func():
 		j.pick = pick.duplicate(); j.was = pick.duplicate(); j.bought = [{"role": "all", "id": "", "eur": sum, "you": 0, "needed": true, "old": ""}]; j.step = 0; shop.save(); g.sfx.play("thunk", 30, 0.8); start(j))
-	else: Screens._button(g, v, "Go", "Too expensive for %s" % j.who if over else "Check that it fits", true, func(): choose(j, pick, true))
+	else: Screens._button(g, v, "Go", "Check that it fits", true, func(): choose(j, pick, true))
+	if checked and over: _text(v, 38, 600, Screens.BAD, "That is %s more than %s can spend. Choose something cheaper." % [Catalog.money(sum - j.budget), j.who]); v.move_child(v.get_child(v.get_child_count() - 1), v.get_child_count() - 2)
 	Screens._button(g, v, "Back", "Back", false, func(): show_job(j))
 
 
@@ -216,8 +217,16 @@ func start(j: Dictionary) -> void:
 func bench() -> void:
 	var j: Dictionary = g.job; g.hunting = j.is_empty() or not _building(j); g.start_at(g.step_of("First start"))
 	for a in g.build.steps[g.index].acts.slice(0, 2): a.finish()
-	if g.hunting: g.count.text = ""
+	if g.hunting: g.count.text = ""; _no_line()
 	_try()
+
+## The line at the top counts the steps of a whole build, so it goes away when there are none.
+func _no_line() -> void: g.create_tween().tween_property(g.line, "size:x", 0.0, 0.5)
+
+## A finished benchmark. The client's page shows what it reached.
+func tested(result: Dictionary) -> void:
+	if g.job.is_empty() or not result.get("done", false): return
+	g.job.points = int(result.score); shop.save()
 
 func _try() -> void:
 	g.act_i = 2; g._begin(); var j: Dictionary = g.job
@@ -234,6 +243,11 @@ func finished() -> void:
 	var j: Dictionary = g.job; j.ran = true
 	if j.kind == "build" and g.index >= g.build.steps.size(): j.step = g.index
 	g.route.clear(); keep(); g.job = {}; await _snapshot(j); show_job(j)
+
+
+## The electric screwdriver, once you own it. Thumbscrews are still turned by hand.
+func tools(a) -> void:
+	if shop.driver and not g.job.is_empty() and a is Acts.Screws and not a.fingers and not a.has_meta("quick"): a.speed *= 2.0; a.set_meta("quick", true)
 
 
 # ---------- replacing a part ----------
@@ -274,7 +288,7 @@ func _confirm(j: Dictionary, role: String, id: String, done: Callable) -> void:
 	var v := Screens._sheet(g); _text(v, 60, 700, PALE, Models.brand(id)); _text(v, 40, 500, SOFT, Parts.spec(role, id))
 	var c := _card(v, "Deal", Color("18272c")); _pair(c, "Price", "€%d" % eur); _pair(c, "%s pays" % j.who, "€%d" % (eur - you), GOLD)
 	if you > 0: _pair(c, "You pay", "€%d" % you, Screens.BAD)
-	if j.kind != "repair" and role in ["gpu", "cpu"]: var q := Parts.pick.duplicate(); q[role] = id; _pair(c, "The PC would reach about", "%d points" % Shop.score(q))
+	if j.kind != "repair" and role in ["gpu", "cpu"]: var q := Parts.pick.duplicate(); q[role] = id; _pair(c, "The PC would reach about", _points(Shop.score(q)))
 	var gap := Control.new(); gap.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(gap)
 	Screens._button(g, v, "Go", "Buy it and fit it", true, func():
 		if shop.buy(j, role, id, eur): g.sfx.play("thunk", 30, 0.8); g.close_page(); done.call(id))
@@ -289,7 +303,7 @@ func replace(role: String) -> void:
 
 func _begin_fit(role: String, id: String) -> void:
 	var j: Dictionary = g.job if not g.job.is_empty() else {"pick": Parts.pick.duplicate(), "made": g.faults.made, "broken": g.faults.broken, "kind": "hunt", "route": [], "ran": false}
-	j.fit = {"role": role, "id": id, "out": false}; j.ran = false
+	j.fit = {"role": role, "id": id, "out": false}; j.ran = false; j.points = 0
 	if g.job.is_empty(): spare_time = j
 	else: shop.save()
 	_fit(j)
@@ -312,7 +326,7 @@ func _fit_in(j: Dictionary) -> void:
 		j.fit = {}; made.clear(); g.route = Swap.new(g).route(); g.hunting = false; g.start_at(g.route.pop_front()); return
 	if role == "ram": made.erase("ram0"); made.erase("ram1")
 	if role == "cooler": made.erase("film")
-	var was: bool = g.hunting; var title: String = g.title.text; g.start_at(g.step_of("First start")); g.hunting = was; g.title.text = title; g.count.text = ""; g.tip.visible = false
+	var was: bool = g.hunting; var title: String = g.title.text; g.start_at(g.step_of("First start")); g.hunting = was; g.title.text = title; g.count.text = ""; g.tip.visible = false; _no_line()
 	for a in g.build.steps[g.index].acts.slice(0, 2): a.finish()
 	var list := Swap.new(g).into(role); made.erase("film") if role in ["cpu", "paste"] else null
 	g.faults.edge.visible = false
