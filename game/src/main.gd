@@ -192,7 +192,7 @@ func burst(at: Vector3, big := 1.0) -> void: hints.pops.append([cam.unproject_po
 ## The whole view gives a little when a part seats.
 func bump(dir: Vector3) -> void: kick += dir * want.dist * 0.007
 
-## A tap that hit nothing: show again where to tap.
+## A tap that did nothing: show again what to grab.
 func nudge() -> void: hints.wake = 1.0
 
 func _to_table() -> void:
@@ -342,13 +342,15 @@ func _ui() -> void:
 
 
 # ---------- touch ----------
-## One thumb: a tap or a still hold goes to the current action, moving turns the view. Two fingers zoom and shift.
+## One thumb: it drags what it touches, and turns the view anywhere else. Two fingers zoom and shift.
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			touches[e.index] = e.position
-			if touches.size() == 1: down_for = 0.0; down_at = e.position; strayed = false
-			else: _let_go(); strayed = true
+			if touches.size() == 1: down_for = 0.0; down_at = e.position; strayed = false; held = act != null and not act.done and _wait <= 0.0 and act.press(e.position)
+			else:
+				if held and act: act.cancel()
+				held = false; strayed = true
 		else:
 			var was_only := touches.size() == 1; touches.erase(e.index)
 			if held: _let_go()
@@ -363,7 +365,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			want.dist = clampf(want.dist * before / maxf(after, 1.0), 9, 160)
 			var pan: Vector2 = e.relative * want.dist * 0.0002
 			want.at += cam.basis.x * -pan.x + cam.basis.y * pan.y
-		elif touches.size() == 1 and not held:
+		elif held and act: act.move(e.position, e.relative)
+		elif touches.size() == 1:
 			if e.position.distance_to(down_at) > 30: strayed = true
 			if strayed: want.yaw -= e.relative.x * 0.004; want.tilt = clampf(want.tilt + e.relative.y * 0.004, 0.0 if index > _case_step() else 0.15, 1.35)
 		touches[e.index] = e.position

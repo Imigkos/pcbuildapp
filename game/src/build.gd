@@ -140,24 +140,24 @@ func setup(game: Node3D) -> void:
 	var st := func(title: String, tip: String, v: Dictionary, acts: Array, start := Callable()): steps.append({"title": title, "tip": tip, "view": v, "acts": acts, "start": start})
 	var top := 1.02
 	st.call("Open the processor socket", "Never touch the pins. They bend easily.", view(on(S), 0.25, 0.92, 48), [
-		swing("lever", "Tap the small metal lever to pull it up.", 0.0, -2.0, Vector3(0, -5.2, 0.2), {"heavy": 0.2}),
+		swing("lever", "Pull the small metal lever up.", 0.0, -2.0, Vector3(0, -5.2, 0.2), {"heavy": 0.2}),
 		swing("cover", "Lift the metal frame. Leave the black cap on.", 0.0, -1.95, Vector3(0.9, -5.7, 0.1), {"heavy": 0.1, "clip": "tick"})])
 	st.call("Place the processor", "It needs no force at all. If it won’t sit flat, lift it and check the triangle.", view(on(S), 0.0, 1.12, 44), [
-		place("cpu", "Tap the processor to turn it until its gold triangle matches the socket’s. Then tap the socket.", move(S.x, S.y, z(0.55)), Vector3(0, 0, 6), {"apart": 0.85, "turns": 2, "heavy": 0.0, "clip": "tick", "refuse": "It’s the wrong way round. Both gold triangles must be in the same corner. Tap the processor to turn it."})])
+		place("cpu", "Tap the processor to turn it until its gold triangle matches the socket’s. Then drag it onto the socket.", move(S.x, S.y, z(0.55)), Vector3(0, 0, 6), {"turns": 2, "heavy": 0.0, "clip": "tick", "refuse": "It’s the wrong way round. Both gold triangles must be in the same corner. Tap the processor to turn it."})])
 	st.call("Close the socket", "The lever does need force, and that’s normal.", view(on(S), 0.25, 0.92, 48), [
 		swing("cover", "Close the metal frame.", -1.95, 0.0, Vector3(0.9, -5.7, 0.1), {"heavy": 0.1, "clip": "tick"}),
-		swing("lever", "Push the lever all the way down. Firm pressure is right.", -2.0, 0.0, Vector3(0, -5.2, 0.2), {"heavy": 0.75, "clip": "snap"}),
-		show("The cap pops off by itself. Keep it in case the board ever goes back to the shop.", 1.6, func(t): p.cap.position = Vector3(t * 9, -t * 14, sin(t * PI) * 5 + t * 3); p.cap.rotation = Vector3(t * 3, t * 2, 0); p.cap.visible = t < 1.0)])
+		swing("lever", "Push the lever all the way down. Firm pressure is right.", -2.0, 0.0, Vector3(0, -5.2, 0.2), {"heavy": 0.55, "clip": "snap", "each": func(t): var up := maxf(t - 0.55, 0.0) / 0.45; p.cap.position.z = up * 0.5; p.cap.rotation.x = up * 0.12}),
+		show("Pop! The cap comes off by itself. Keep it in case the board ever goes back to the shop.", 1.5, func(t): p.cap.position = Vector3(t * 7, -t * 9, 0.5 + sin(t * PI) * 9 + t * 2); p.cap.rotation = Vector3(0.12 + t * 7, t * 3, 0); p.cap.visible = t < 1.0)])
 	var tilt := 0.5
 	st.call("Fit the SSD", "The screw is tiny. Put it somewhere safe before you do anything else.", view(on(Vector3(-9.5, 14.0, z(0))), 0.12, 0.95, 46), [
-		turn(cs, "Hold your thumb anywhere. The screwdriver does the turning.", {"loosen": true}),
+		turn(cs, "Drag the screwdriver onto the screw and keep it there.", {"loosen": true}),
 		take("ssdcover", "Lift the heatsink off.", Vector3(0, 0, 8)),
-		place("ssd", "Tap the slot. The drive goes in at an angle.", Transform3D(Basis(Vector3(0, 1, 0), tilt), M.SSD), Vector3(-cos(tilt), 0, sin(tilt)) * 5.0, {"heavy": 0.3, "clip": "tick"}),
+		place("ssd", "Drag the drive to its slot. It goes in at an angle.", Transform3D(Basis(Vector3(0, 1, 0), tilt), M.SSD), Vector3(-cos(tilt), 0, sin(tilt)) * 5.0, {"heavy": 0.3, "clip": "tick"}),
 		swing("ssd", "Press the raised end down flat.", tilt, 0.0, Vector3(-7.6, 0, 0), {"axis": Vector3(0, 1, 0), "heavy": 0.4, "clip": "tick"}),
-		turn(ds, "Hold to fasten it with its tiny screw.", {"depth": 0.4}),
-		_fill(Acts.Peel.new(), {"node": p.padfilm, "size": Vector2(7.8, 2.0), "hint": "Tap the red tab to peel the blue film off the heatsink’s pad.", "view": view(on(Vector3(-9.8, 1.5, z(1))), 0.0, 1.1, 40)}, {}),
+		turn(ds, "Fasten it with its tiny screw.", {"depth": 0.4}),
+		_fill(Acts.Peel.new(), {"node": p.padfilm, "size": Vector2(7.8, 2.0), "hint": "Drag the red tab to peel the blue film off the heatsink’s pad.", "view": view(on(Vector3(-9.8, 1.5, z(1))), 0.0, 1.1, 40)}, {}),
 		place("ssdcover", "Put the heatsink back over the drive.", move(-9.8, M.SSD.y, z(0.62)), Vector3(0, 0, 7), {"heavy": 0.1, "clip": "tick"}),
-		turn(cs, "Hold to fasten the heatsink.", {})], func(): p.ssd.position = M.SSD)
+		turn(cs, "Fasten the heatsink.", {})], func(): p.ssd.position = M.SSD)
 	steps[-1].acts[5].set_meta("before", func(): p.ssdcover.visible = true; p.ssdcover.transform = Transform3D(Basis(Vector3(1, 0, 0), PI), Vector3(-9.8, 1.5, z(1.4))))
 	# memory
 	var ram_view := view(on(Vector3(-0.2, 25.0, z(1))), 0.5, 0.82, 50)
@@ -177,73 +177,73 @@ func setup(game: Node3D) -> void:
 			node.transform = Transform3D(Basis(Vector3(1, 0, 0), atan((a - b) / 11.2)), Vector3(x, M.SLOT_Y, z(0.5) + (a + b) / 2)); latch.call(n * 2 + i, 1.0 - t)}, {}))
 	st.call("Fit the memory", "With two sticks, use the 2nd and 4th slots. The board’s manual confirms it.", ram_view, ram_acts)
 	st.call("Fit the cooler’s bracket", "Do this before the board goes in the case. The back is hard to reach later.", view(on(sock(0, -0.5, 1)), 0.0, 1.0, 56), [
-		turn(ks, "This cooler doesn’t use the plastic clips. Hold to take out their four screws.", {"loosen": true}),
+		turn(ks, "This cooler doesn’t use the plastic clips. Take out their four screws.", {"loosen": true}),
 		take("clip0", "Lift off the first clip.", Vector3(0, 0, 7)), take("clip1", "And the second one.", Vector3(0, 0, 7)),
 		place("bar0", "Lay the first metal bar over the holes.", move(S.x, S.y + 7.1, z(0.3)), Vector3(0, 0, 6), {"heavy": 0.0, "clip": "tick"}),
 		place("bar1", "Now the second bar.", move(S.x, S.y - 7.1, z(0.3)), Vector3(0, 0, 6), {"heavy": 0.0, "clip": "tick"}),
-		turn(bs, "Hold to fasten both bars.", {})])
+		turn(bs, "Fasten both bars.", {})])
 	var bench := Transform3D(Basis(Vector3(1, 0, 0), PI), Vector3(-6, -14, z(15.4)))
-	var peel: Acts.Peel = _fill(Acts.Peel.new(), {"node": p.film, "size": Vector2(4.5, 4.5), "hint": "Tap the red tab to peel the film off the cooler’s base.", "view": view(on(Vector3(-6, -14, z(13.5))), 0.15, 0.85, 54)}, {})
+	var peel: Acts.Peel = _fill(Acts.Peel.new(), {"node": p.film, "size": Vector2(4.5, 4.5), "hint": "Drag the red tab to peel the film off the cooler’s base.", "view": view(on(Vector3(-6, -14, z(13.5))), 0.15, 0.85, 54)}, {})
 	peel.set_meta("before", func(): p.cooler.visible = true; p.cooler.transform = bench)
 	st.call("Peel and paste", "Forgetting this film is a classic mistake, and the processor overheats.", view(on(S), 0.1, 0.95, 40), [peel,
 		_fill(Acts.Paste.new(), {"blob": p.paste, "tube": p.tube, "hint": "Hold your thumb down to squeeze out paste. Let go at the size of a pea."}, {})])
 	steps[-1].acts[1].set_meta("before", func(): p.cooler.visible = false)
-	st.call("Mount the cooler", "For real, turn each screw a little, then switch to the opposite one. That spreads the paste evenly.", view(on(sock(0, -1.0, 4)), 0.28, 0.85, 82), [
+	st.call("Mount the cooler", "For real, turn each screw a few times, then switch to the opposite one until all are tight. That spreads the paste evenly.", view(on(sock(0, -1.0, 4)), 0.28, 0.85, 82), [
 		place("cooler", "Lower the cooler straight down onto the paste.", move(S.x, S.y, z(top)), Vector3(0, 0, 9), {"heavy": 0.2, "clip": "thunk", "aside": Vector2(0.5, 0.6), "on_done": func(): p.paste.visible = false}),
-		turn(os, "Hold to tighten the four screws. Watch it cross over from corner to corner.", {"cross": true, "speed": 1.1, "depth": 0.9})])
+		turn(os, "Tighten the four screws, one after the other.", {"speed": 1.3, "depth": 0.9})])
 	st.call("Plug in the cooler’s fan", "Without this plug the fan never spins, and the processor gets hot.", view(on(Vector3(-7.0, 35.0, z(2))), PI - 0.35, 0.72, 44), [
 		plug("cpufan", "You’re looking from the other side now. The small plug goes onto CPU_FAN, at the board’s top edge.", _to(M.heads()["CPU_FAN"], 0.25), {"aside": Vector2(0.45, 0.60), "others": [[M.heads()["AIO_PUMP"] - M.heads()["CPU_FAN"], "That one is for a liquid cooler’s pump. An air cooler’s fan goes on CPU_FAN, right next to it."]], "heavy": 0.2})])
 	# case
 	st.call("Open the case", "Lay glass flat on something soft, never on a hard floor.", view(Vector3(-4, 19, 4), -0.95, 0.14, 128), [
 		show("The board is ready. Now the case.", 1.8, func(t): g.to_case(t)),
-		turn(th, "Hold to undo the two thumbscrews. Fingers are enough.", {"loosen": true, "fingers": true}),
-		_fill(take("glass", "Tap the glass to slide it off. The panel on the other side comes off the same way.", Vector3(0, 0, 12)), {"view": view(Vector3(2, 18, 0), 0.35, 0.16, 130)}, {})], func(): g.show_case())
+		turn(th, "Undo the two thumbscrews. Hold a finger on each.", {"loosen": true, "fingers": true}),
+		_fill(take("glass", "Slide the glass panel off. The panel on the other side comes off the same way.", Vector3(0, 0, 12)), {"view": view(Vector3(2, 18, 0), 0.35, 0.16, 130)}, {})], func(): g.show_case())
 	st.call("Check the standoffs", "One behind every hole in the board, and none anywhere else. Otherwise the board can short.", view(Vector3(0, 19, -9), 0.18, 0.12, 84), [
-		place("standoff", "Eight are in. The one in the middle is missing, so put it in.", move(M.MISSING.x, M.MISSING.y, z(-0.15)), Vector3(0, 0, 6), {"apart": 0.8, "heavy": 0.0, "clip": "tick"}),
-		turn([[p.standoff, Vector3(M.MISSING.x, M.MISSING.y, z(-0.75)), Vector3(0, 0, 1)]], "Hold to screw it in with your fingers.", {"fingers": true, "depth": 0.6})])
+		place("standoff", "Eight are in. The one in the middle is missing, so put it in.", move(M.MISSING.x, M.MISSING.y, z(-0.15)), Vector3(0, 0, 6), {"heavy": 0.0, "clip": "tick", "aside": Vector2(0.64, 0.52)}),
+		turn([[p.standoff, Vector3(M.MISSING.x, M.MISSING.y, z(-0.75)), Vector3(0, 0, 1)]], "Hold a finger on it to screw it in.", {"fingers": true, "depth": 0.6})])
 	st.call("Mount the board", "Start with the centre screw, and stop when each one is snug.", view(Vector3(1, 17.5, 0), 0.12, 0.22, 122), [
 		_fill(Acts.Place.new(), {"node": rig, "to": Transform3D.IDENTITY, "out": Vector3(0, 0, 24), "side": Vector3(1.4, 0, 0), "box": AABB(Vector3(-18.5, 4.9, -9), Vector3(24.4, 30.5, 9)), "heavy": 0.2, "clip": "thunk", "aside": Vector2(0.52, 0.56), "hint": "Lower the board onto the standoffs, with its ports towards the back of the case."}, {}),
-		_fill(turn(ms, "Hold to drive the nine screws. The middle one goes first and keeps the board in line.", {"first": 4, "speed": 2.0}), {"view": view(Vector3(-5, 19, -8), 0.10, 0.26, 92)}, {})])
+		_fill(turn(ms, "Nine screws, one after the other. Begin in the middle.", {"first": 4, "why_first": "Start with the centre screw. It holds the board in line for all the others.", "speed": 2.0}), {"view": view(Vector3(-5, 19, -8), 0.10, 0.26, 92)}, {})])
 	st.call("Mount the power supply", "Only use the cables that came with this power supply. Others may fit and still destroy parts.", view(Vector3(-2, 7, -10), PI - 0.35, 0.16, 92), [
-		place("psu", "You’re looking from behind now. The power supply goes in the bottom, with its fan facing down.", move(M.PSU_AT.x, M.PSU_AT.y, M.PSU_AT.z), Vector3(0, 0, -20), {"apart": 0.5, "heavy": 0.1, "clip": "thunk", "aside": Vector2(0.42, 0.50)}),
+		place("psu", "You’re looking from behind now. The power supply goes in the bottom, with its fan facing down.", move(M.PSU_AT.x, M.PSU_AT.y, M.PSU_AT.z), Vector3(0, 0, -20), {"by_middle": true, "apart": 0.75, "heavy": 0.1, "clip": "thunk", "aside": Vector2(0.10, 0.47)}),
 		_fill(place("mod0", "This one is modular. Plug in the main power cable.", move(-5.75, 1.1, -6.1), Vector3(5, 0, 0), {"aside": Vector2(0.36, 0.55)}), {"view": view(Vector3(-4.5, 1, -6), PI - 0.95, 0.24, 46)}, {}),
 		_fill(place("mod1", "Then the processor’s cable.", move(-5.75, 1.1, -3.1), Vector3(5, 0, 0), {"aside": Vector2(0.36, 0.55)}), {"view": view(Vector3(-4.5, 1, -6), PI - 0.95, 0.24, 46)}, {}),
 		_fill(place("mod2", "And the graphics card’s cable.", move(-5.75, 1.1, -0.1), Vector3(5, 0, 0), {"aside": Vector2(0.36, 0.55)}), {"view": view(Vector3(-4.5, 1, -6), PI - 0.95, 0.24, 46), "on_done": func(): p.backcables.visible = true}, {}),
-		_fill(turn(pscrew, "Hold to fasten it with four screws from the back.", {"cross": true}), {"view": view(Vector3(-21, 2, -1), -1.35, 0.1, 62)}, {})])
+		_fill(turn(pscrew, "Fasten it with four screws from the back.", {}), {"view": view(Vector3(-21, 2, -1), -1.35, 0.1, 62)}, {})])
 	st.call("Fit the back fan", "Look for the small arrow on the fan’s frame. It shows which way the air goes.", view(Vector3(-6, 25, 2), 0.42, 0.10, 92), [
-		place("rearfan", "The front fans came with the case. This one goes at the back and blows air out. Tap the fan to turn it, then tap the opening.", move(-19.2, 29.4, 1.8, Basis(Vector3(0, 1, 0), -PI / 2)), Vector3(1.0, 0, 17), {"apart": 0.7, "turns": 1, "turn_by": PI, "turn_axis": Vector3(0, 1, 0), "full_turn": 2, "refuse": "The arrow points into the case. At the back, air should go out. Tap the fan to turn it round.", "heavy": 0.0, "clip": "tick", "side": Vector3.ZERO}),
-		_fill(turn(fs, "Hold to start all four screws and then tighten them.", {"cross": true, "speed": 1.8}), {"view": view(Vector3(-21, 28, 1), -1.3, 0.1, 66)}, {})])
+		place("rearfan", "The front fans came with the case. This one goes at the back and blows air out. Tap the fan to turn it, then drag it to the opening.", move(-19.2, 29.4, 1.8, Basis(Vector3(0, 1, 0), -PI / 2)), Vector3(1.0, 0, 17), {"by_middle": true, "turns": 1, "turn_by": PI, "turn_axis": Vector3(0, 1, 0), "full_turn": 2, "refuse": "The arrow points into the case. At the back, air should go out. Tap the fan to turn it round.", "heavy": 0.0, "clip": "tick", "side": Vector3.ZERO}),
+		_fill(turn(fs, "Fasten it with its four screws.", {"speed": 1.8}), {"view": view(Vector3(-21, 28, 1), -1.3, 0.1, 66)}, {})])
 	var pair := {}
 	st.call("Give the processor power", "It’s the cable people forget, and the PC won’t start without it.", view(Vector3(-12, 33, -6), 0.16, 0.24, 48), [
 		_fill(Acts.Tap.new(), {"parent": pc, "hint": "These two plugs look alike. Tap the one for the processor. It splits into 4 + 4.", "spots": [[Vector3(-14.6, 30.0, 9.5), func(): g.refuse("That’s the graphics plug. It splits into 6 + 2, and its corners are shaped so it won’t go in here."); return false], [Vector3(-9.0, 30.0, 9.5), func(): p.decoy.visible = false; g.sfx.play("click", 15, 0.5); return true]], "at_end": func(): p.decoy.visible = false}, {}),
-		plug("cpu", "Plug it in at the top left corner until the latch clicks.", _to(M.PLUGCPU, 0.78), {"clip": "snap", "aside": Vector2(0.72, 0.19)})])
+		plug("cpu", "Plug it in at the top left corner until the latch clicks.", _to(M.PLUGCPU, 0.78), {"clip": "snap", "aside": Vector2(0.70, 0.29)})])
 	steps[-1].acts[0].set_meta("before", func():
 		var b := Basis.from_euler(Vector3(0.9, 0, 0))
 		p.decoy.visible = true; p.decoy.transform = Transform3D(b * Basis.from_scale(Vector3.ONE * 1.5), Vector3(-14.6, 29.4, 9.5)); p.plug_cpu.visible = true; p.plug_cpu.transform = Transform3D(b * Basis.from_scale(Vector3.ONE * 1.5), Vector3(-9.0, 29.4, 9.5)))
 	st.call("Give the board power", "This is the thickest and stiffest cable. Hold the board’s edge while you push.", view(Vector3(6, 24, -6), 0.62, 0.20, 56), [
-		plug("main", "The wide 24-pin plug goes on the right edge.", _to(M.PLUG24, 0.78), {"clip": "snap", "heavy": 0.8, "aside": Vector2(0.74, 0.60)})])
+		plug("main", "The wide 24-pin plug goes on the right edge.", _to(M.PLUG24, 0.78), {"clip": "snap", "heavy": 0.8, "aside": Vector2(0.70, 0.58)})])
 	var H := M.heads()
 	st.call("Plug in the case fans", "A fan that isn’t plugged in never spins.", view(Vector3(0, 33.5, -7), 0.1, 0.3, 42), [
 		plug("front", "The front fans share one cable. It goes on SYS_FAN1.", _to(H["SYS_FAN1"], 0.25), {"aside": Vector2(0.74, 0.24), "heavy": 0.2}),
-		_fill(plug("rear", "The back fan goes on SYS_FAN2, below the processor.", _to(H["SYS_FAN2"], 0.25), {"aside": Vector2(0.62, 0.55), "heavy": 0.2}), {"view": view(Vector3(-13, 20.5, -5), 0.30, 0.2, 48)}, {})])
+		_fill(plug("rear", "The back fan goes on SYS_FAN2, below the processor.", _to(H["SYS_FAN2"], 0.25), {"aside": Vector2(0.62, 0.55), "heavy": 0.2}), {"view": view(Vector3(-13, 18.5, -6), 0.22, -0.24, 48)}, {})])
 	var pw := Vector3(0.135, 0.135, 0)
 	st.call("Connect the front of the case", "The power button’s plug is tiny. The board’s manual shows which two pins it needs.", view(Vector3(3.7, 5.9, -7.5), 0.0, 0.5, 8), [
-		plug("panel", "The power button. The manual says pins 6 and 8: top row, the third and fourth pin from the left.", _to(H["F_PANEL"] + pw, 0.3), {"aside": Vector2(0.80, 0.36), "apart": 0.8, "close_up": true, "heavy": 0.1, "others": [
+		plug("panel", "The power button. The manual says pins 6 and 8: top row, the third and fourth pin from the left.", _to(H["F_PANEL"] + pw, 0.3), {"aside": Vector2(0.80, 0.36), "lift": 170.0, "heavy": 0.1, "others": [
 			[Vector3(0, -0.27, 0), "Those pins are the reset button. The power button sits just above."], [Vector3(-0.54, 0, 0), "Those pins are the power light. Go two pins to the right."], [Vector3(-0.54, -0.27, 0), "Those pins are the drive light. The power button is in the top row, further right."], [Vector3(0.27, 0, 0), "One pin too far. A pin is missing at that end, which shows which way round the header is."]]}),
 		_fill(plug("audio", "The headphone jack’s cable goes to AUDIO, bottom left.", _to(H["AUDIO"], 0.3), {"aside": Vector2(0.62, 0.38), "heavy": 0.2}), {"view": view(Vector3(-14.5, 7.5, -7), 0.0, 0.42, 38)}, {}),
 		_fill(plug("usb", "The front USB plug is wide and blue. It goes on the right edge.", _to(H["USB3"], 0.36), {"aside": Vector2(0.78, 0.60), "heavy": 0.5}), {"view": view(Vector3(5.5, 19.5, -6), 0.28, 0.2, 44)}, {})])
 	var close := func(cam_at: Vector3, d: float): return view(cam_at, 0.34, 0.2, d)
 	st.call("Clear the card’s slots", "Take off only the covers you need. The others keep dust out.", view(Vector3(-15, 16, 0), 0.62, 0.16, 62), [
-		turn(vs, "The card is three slots thick. Hold to undo the top three screws.", {"loosen": true}),
+		turn(vs, "The card is three slots thick. Undo the top three screws.", {"loosen": true}),
 		take("covers", "Pull the three covers out.", Vector3(0, 0, 12))])
 	st.call("Fit the graphics card", "Push until the slot’s latch clicks. The ports face the back.", view(Vector3(2, 16, 0), 0.34, 0.26, 132), [
-		place("gpu", "Tap the long steel slot to push the card in until it clicks.", move(M.GPU_AT.x, M.GPU_AT.y, M.GPU_AT.z), Vector3(0, 0, 15.5), {"pose": Basis.from_euler(Vector3(0.45, 0.25, -0.04)), "aside": Vector2(0.45, 0.62)}),
-		_fill(turn(gs, "Hold to fasten its bracket with two screws.", {}), {"view": view(Vector3(-16, 15, 3), 0.55, 0.2, 60)}, {})])
+		place("gpu", "Drag the card onto the long steel slot, then let go.", move(M.GPU_AT.x, M.GPU_AT.y, M.GPU_AT.z), Vector3(0, 0, 15.5), {"pose": Basis.from_euler(Vector3(0.45, 0.25, -0.04)), "aside": Vector2(0.50, 0.53)}),
+		_fill(turn(gs, "Fasten its bracket with two screws.", {}), {"view": view(Vector3(-16, 15, 3), 0.55, 0.2, 60)}, {})])
 	st.call("Give the card power", "Leave no gap at the plug, and keep the first 35 mm of the cable straight.", view(Vector3(3, 13, 8), 0.52, 0.24, 78), [
-		plug("gpu", "Tap the socket on the card’s long side.", move(M.GPU_AT.x + M.gpu_socket().x, M.GPU_AT.y + M.gpu_socket().y, M.GPU_AT.z + M.gpu_socket().z), {"clip": "snap"})], func(): g.lay_solids(true))
+		plug("gpu", "Drag the plug to the socket on the card’s long side.", move(M.GPU_AT.x + M.gpu_socket().x, M.GPU_AT.y + M.gpu_socket().y, M.GPU_AT.z + M.gpu_socket().z), {"clip": "snap", "aside": Vector2(0.64, 0.46)})], func(): g.lay_solids(true))
 	st.call("Connect the outside", "The monitor goes into the graphics card. The board’s own port may stay black or run games slowly.", view(Vector3(-23, 14, 0), -1.12, 0.16, 104), [
-		plug("screen", "Plug in the monitor. Pick the right one of the two places.", Transform3D(rear, Vector3(-21.3, 16.95, -5.4)), {"aside": Vector2(0.4, 0.62), "others": [[Vector3(-0.1, 15.65, -1.7), "That’s the board’s own video port. The monitor belongs in the graphics card, further down."]]}),
-		plug("mains", "Now the wall cable, into the power supply.", Transform3D(rear, Vector3(-21.2, -2.2, 2.9)), {"clip": "thunk", "aside": Vector2(0.4, 0.62)})])
+		plug("screen", "Plug in the monitor. Pick the right one of the two places.", Transform3D(rear, Vector3(-21.3, 16.95, -5.4)), {"aside": Vector2(0.25, 0.42), "others": [[Vector3(-0.1, 15.65, -1.7), "That’s the board’s own video port. The monitor belongs in the graphics card, further down."]]}),
+		plug("mains", "Now the wall cable, into the power supply.", Transform3D(rear, Vector3(-21.2, -2.2, 2.9)), {"clip": "thunk", "aside": Vector2(0.25, 0.42)})])
 	var button := Vector3(22.6, 43.3, 8.2)
 	st.call("First start", "Test the PC before you close it. A loose cable is easier to fix with the panels off.", view(Vector3(6, 24, 0), 0.40, 0.34, 124), [
 		_fill(Acts.Tap.new(), {"parent": pc, "hint": "Press the power button on top of the case.", "spots": [[button, func(): g.sfx.play("click", 20, 0.6); g.refuse("Nothing at all: no lights, no fans, no sound. So no power is reaching the board. What did we forget?"); return true]]}, {}),
@@ -256,9 +256,9 @@ func setup(game: Node3D) -> void:
 		_fill(Acts.Press.new(), {"parent": pc, "clip": "click", "spots": [Vector3(9.2, 20, -12.6), Vector3(4, 14, -12.6), Vector3(7.6, 5.5, -12.6)] as Array[Vector3], "hint": "Tap each strap to pull it tight.", "each": func(i: int, t: float): var q: Node3D = p["tie%d" % i]; q.visible = true; q.transform = Transform3D(Basis(Vector3(0, 0, 1), [0.0, -0.1, -0.5][i]) * Basis.from_scale(Vector3(1.35 - 0.35 * t, 1, 1.2 - 0.2 * t)), Vector3([9.1, 3.9, 7.6][i], [20, 14, 5.5][i], -11.2))}, {})])
 	st.call("Close the case", "Check once more that the graphics plug has no gap.", view(Vector3(2, 18, -8), PI - 0.35, 0.12, 128), [
 		place("back", "First the solid panel on the cable side.", move(2, 18.9, M.Z0 - 0.15), Vector3(0, 0, -14), {"heavy": 0.1, "clip": "thunk", "aside": Vector2(0.5, 0.52)}),
-		_fill(turn(tb, "Hold to fasten its two thumbscrews.", {"fingers": true}), {"view": view(Vector3(-10, 19, -6), -1.75, 0.1, 128)}, {}),
+		_fill(turn(tb, "Fasten its two thumbscrews. Hold a finger on each.", {"fingers": true}), {"view": view(Vector3(-10, 19, -6), -1.75, 0.1, 128)}, {}),
 		_fill(place("glass", "Then the glass.", move(2, 18.9, M.Z1 + 0.25), Vector3(0, 0, 14), {"heavy": 0.1, "clip": "thunk", "aside": Vector2(0.5, 0.52)}), {"view": view(Vector3(2, 18, 0), 0.35, 0.14, 132)}, {}),
-		_fill(turn(th, "Hold to fasten its two thumbscrews.", {"fingers": true}), {"view": view(Vector3(-4, 19, 4), -0.95, 0.14, 128)}, {}),
+		_fill(turn(th, "Fasten its two thumbscrews. Hold a finger on each.", {"fingers": true}), {"view": view(Vector3(-4, 19, 4), -0.95, 0.14, 128)}, {}),
 		_fill(Acts.Tap.new(), {"parent": pc, "hint": "Everything is in. Switch it on.", "view": view(Vector3(4, 22, 0), 0.40, 0.3, 130), "spots": [[button, func(): g.sfx.play("click", 20, 0.6); g.sfx.play("start"); g.power_to(1.0, 2.6); return true]]}, {})])
 
 
