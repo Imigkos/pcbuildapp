@@ -26,6 +26,7 @@ var p := PackedVector3Array()
 var _side := PackedVector3Array()
 var _mat: ShaderMaterial
 var _combs: Array[Node3D] = []
+var _wire: MeshInstance3D
 
 
 func setup(wires_across: int, rows: int, radius: float, gap: float, tint := Color("23292d"), tint2 := Color("f0552f"), combs := true) -> void:
@@ -36,7 +37,7 @@ func setup(wires_across: int, rows: int, radius: float, gap: float, tint := Colo
 	_mat.set_shader_parameter("tint2", tint2)
 	var id := "%d %d %.3f %.3f" % [wires_across, rows, radius, gap]
 	if not _shapes.has(id): _shapes[id] = _wires(wires_across, rows, gap)
-	add_child(Kit.node(_shapes[id], _mat))
+	_wire = Kit.node(_shapes[id], _mat); add_child(_wire)
 	if combs: _add_combs(wires_across, rows, gap)
 
 
@@ -59,7 +60,17 @@ static func _wires(wires_across: int, rows: int, gap: float) -> ArrayMesh:
 					ix.append_array([a, a + 1, a + seg + 1, a + 1, a + seg + 2, a + seg + 1])
 	var arr := []; arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = n; arr[Mesh.ARRAY_TEX_UV] = u; arr[Mesh.ARRAY_INDEX] = ix
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	# simpler versions for when the wires are small on the screen: every second ring, then also three sides instead of six
+	var less := {}
+	for q in [[2, 1, 0.03], [2, seg / 3, 0.07]]:
+		var few := PackedInt32Array(); var up: int = q[0]; var on: int = q[1]
+		for base in range(0, v.size(), (rings + 1) * (seg + 1)):
+			for i in range(0, rings, up):
+				for j in range(0, seg, on):
+					var a := base + i * (seg + 1) + j; var b := a + up * (seg + 1)
+					few.append_array([a, a + on, b, a + on, b + on, b])
+		less[q[2]] = few
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], less)
 	m.custom_aabb = AABB(Vector3(-60, -40, -40), Vector3(120, 120, 120))
 	return m
 
@@ -149,6 +160,9 @@ func draw() -> void:
 		s = (s - d * s.dot(d)).normalized()
 		_side[i] = s
 	_mat.set_shader_parameter("pts", p)
+	var room := AABB(p[0], Vector3.ZERO)
+	for q in p: room = room.expand(q)
+	_wire.custom_aabb = room.grow(3.0) # where the wires really are
 	_mat.set_shader_parameter("side", _side)
 	_mat.set_shader_parameter("len", length)
 	for k in _combs.size():

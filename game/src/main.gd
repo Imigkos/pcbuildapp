@@ -27,6 +27,7 @@ var monitor := Monitor.new() ## stands on the bench, see monitor.gd
 var rush := 0.0 ## how hard the PC works, 0 to 1. Its fans get louder
 var shadow := SubViewport.new() ## a picture taken from the lamp, only when something has moved
 var shadow_for := 0
+var _shade_due := false
 var pad: Node3D
 var bench: ShaderMaterial
 var back: ShaderMaterial
@@ -604,7 +605,10 @@ func _process(dt: float) -> void:
 	for k in build.c:
 		if not build.c[k].still: shadow_for = 2; break
 	shadow_for -= 1
-	shadow.render_target_update_mode = SubViewport.UPDATE_ONCE if shadow_for >= 0 else SubViewport.UPDATE_DISABLED
+	if shadow_for >= 0: _shade_due = true
+	var now := _shade_due and (phone.look < 2 or Engine.get_process_frames() % 3 == 0) # slower phones get a new shadow every third frame
+	shadow.render_target_update_mode = SubViewport.UPDATE_ONCE if now else SubViewport.UPDATE_DISABLED
+	if now: _shade_due = false
 	phone.frame(dt)
 
 var _lit := -1.0

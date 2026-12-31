@@ -2,8 +2,8 @@ class_name Phone
 extends Node
 ## Asks the phone for its fastest screen speed, and lowers the picture quality in small steps only if it can't keep up.
 
-## [name, most pixels across, edge smoothing, fine shadow edges]
-const LOOKS := [["best", 1080, Viewport.MSAA_4X, 1.0], ["high", 900, Viewport.MSAA_4X, 1.0], ["medium", 800, Viewport.MSAA_2X, 0.0], ["light", 660, Viewport.MSAA_2X, 0.0], ["lightest", 520, Viewport.MSAA_DISABLED, 0.0]]
+## [name, most pixels across, edge smoothing, fine shadow edges, how many pixels a simpler shape may be off]
+const LOOKS := [["best", 1080, Viewport.MSAA_4X, 1.0, 1.0], ["high", 900, Viewport.MSAA_4X, 1.0, 1.0], ["medium", 800, Viewport.MSAA_2X, 0.0, 2.0], ["light", 660, Viewport.MSAA_2X, 0.0, 4.0], ["lightest", 520, Viewport.MSAA_DISABLED, 0.0, 6.0]]
 
 var g: Node3D
 var look := 0
@@ -31,7 +31,7 @@ func fresh() -> void: _settle = 1.0; _sum = 0.0; _n = 0; _late = 0; _worst = 0.0
 
 func _use() -> void:
 	var q: Array = LOOKS[look]; var v := get_viewport(); var across := float(DisplayServer.window_get_size().x)
-	v.msaa_3d = q[2]; v.scaling_3d_scale = clampf(float(q[1]) / maxf(across, 1.0), 0.3, 1.0); Kit.set_light("fine", q[3]); fresh()
+	v.msaa_3d = q[2]; v.scaling_3d_scale = clampf(float(q[1]) / maxf(across, 1.0), 0.3, 1.0); Kit.set_light("fine", q[3]); v.mesh_lod_threshold = q[4]; g.shadow.mesh_lod_threshold = q[4]; fresh()
 
 
 func _save() -> void:

@@ -9,6 +9,7 @@ const BRUSHED := 2.0
 const POWDER := 3.0
 
 static var _cache := {}
+static var _made := {}
 static var _solid: ShaderMaterial
 
 var _v := PackedVector3Array()
@@ -130,9 +131,15 @@ func mesh() -> ArrayMesh:
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = _v; a[Mesh.ARRAY_NORMAL] = _n; a[Mesh.ARRAY_COLOR] = _c; a[Mesh.ARRAY_TEX_UV] = _u; a[Mesh.ARRAY_INDEX] = _i
-	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	return out
+	if _i.size() < 1500: # too small to be worth it
+		var out := ArrayMesh.new(); out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); return out
+	# Bigger parts also get simpler versions of themselves. The engine takes one whenever the difference is smaller than a pixel or so, see Phone.
+	# Working them out takes a moment, and the scene is often made anew with the same parts, so they are kept.
+	var key := hash([_v, _c, _u, _i])
+	if _made.has(key): return _made[key]
+	var maker := ImporterMesh.new(); maker.add_surface(Mesh.PRIMITIVE_TRIANGLES, a); maker.generate_lods(25.0, 0.0, [])
+	if _made.size() > 120: _made.clear()
+	_made[key] = maker.get_mesh(); return _made[key]
 
 
 func done(shadow := true) -> MeshInstance3D:
