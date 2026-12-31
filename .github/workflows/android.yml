@@ -81,7 +81,7 @@ jobs:
           if grep -q "TOUCH OK" "$log" && ! grep -qE "SCRIPT ERROR|SHADER ERROR|Parse Error" "$log"; then echo "$1 OK"; else echo "$1 FAILED"; cat "$log"; exit 1; fi
           EOF
           # each line is one play-through; xargs fails the step if any of them fails
-          { seq -f 'PART=%g' 0 23; echo SKIP=1; echo PRACTICE=1; seq -f 'FAULT=%g/4' 1 4; echo WORK=1; echo 'WORK=1 PART=13 ROLE=cooler,cpu,board'; echo 'WORK=1 PART=15 ROLE=gpu,psu,paste'; } | xargs -P "$(nproc)" -d '\n' -n 1 bash play.sh
+          { seq -f 'PART=%g' 0 25; echo SKIP=1; echo PRACTICE=1; seq -f 'FAULT=%g/4' 1 4; echo WORK=1; echo 'WORK=1 PART=13 ROLE=cooler,cpu,board'; echo 'WORK=1 PART=15 ROLE=gpu,psu,paste'; } | xargs -P "$(nproc)" -d '\n' -n 1 bash play.sh
           ~/godot/godot --headless --path game --export-release Android ../out/pc-bench.apk 2>&1 | tee export.log
           test -s out/pc-bench.apk
           if grep -E "SCRIPT ERROR|Parse Error" export.log; then exit 1; fi
