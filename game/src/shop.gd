@@ -9,7 +9,7 @@ const SPACE_COST := 250
 const DRIVER_COST := 120
 const PASTE_COST := 5
 const NAMES := ["Marta", "Jonas", "Aylin", "Tom", "Eleni", "Piotr", "Nora", "Sami", "Lucia", "Henrik", "Dora", "Mehdi", "Ines", "Karl", "Yuki", "Rosa", "Finn", "Leila", "Andrei", "Greta"]
-const KINDS := {"cpu": ["dead"], "board": ["dead"], "ram": ["dead", "errors"], "gpu": ["dead", "artifacts", "crash", "worn"], "psu": ["dead", "weak"], "cooler": ["dry", "worn"], "drive": ["dead", "slow"], "fan": ["worn"]}
+const KINDS := {"cpu": ["dead"], "board": ["dead"], "ram": ["dead", "errors"], "gpu": ["dead", "artifacts", "crash", "worn"], "psu": ["dead", "weak"], "cooler": ["dry", "worn"], "drive": ["dead", "slow"], "fan": ["worn"], "disk": ["dead"], "roof": ["worn"]}
 const SWAPS := ["gpu", "ram", "cpu", "cooler", "psu", "board", "drive", "disk", "fan", "roof"] ## what can be taken out and replaced by hand
 
 var money := START_MONEY
@@ -120,20 +120,34 @@ static func _up(x: float, to := 10) -> int: return int(ceil(x / to)) * to
 ## Something is wrong with this one: a part that gave up, or something put together badly. Early on only ever one thing.
 func _wreck(j: Dictionary) -> void:
 	var n := level(); var both := n >= 2 and randf() < 0.45; var mistake := both or (done > 0 and randf() < 0.35)
-	if mistake: j.made = slip((["cpu", "ram", "gpu", "panel", "main", "screen"] + (["film", "cpufan"] if n > 0 else [])).pick_random())
+	if mistake:
+		j.made = slip((["cpu", "ram", "gpu", "panel", "main", "screen"] + (["film", "cpufan", Faults.DISK.pick_random()] if n > 0 else [])).pick_random())
+		if j.made.keys()[0] in Faults.DISK and not _with(j, "disk"): j.made = slip("panel")
 	if both or not mistake:
 		# what fails under load is harder to find than what is dead, so it comes later
 		var r: String = (KINDS.keys() if n > 0 else ["gpu", "ram", "psu"]).pick_random()
 		if j.made.has("film") or j.made.has("cpufan"): r = ["gpu", "ram", "psu", "drive"].pick_random()
+		if r == "disk" and Faults.DISK.any(func(q): return j.made.has(q)) or r in ["disk", "roof"] and not _with(j, r): r = "gpu"
 		j.broken = {r: KINDS[r].pick_random() if n > 0 else KINDS[r][0]}
 	j.clue = clue(j.made, j.broken)
 	var low := 0; var high := 0
 	for r in j.broken:
-		var all := fitting(j.pick, r).map(func(q): return price(r, q)); all.sort()
+		var all := as_good(j.pick, r).map(func(q): return price(r, q)); all.sort()
 		low += all[0]; high += maxi(price(r, j.pick[r]), 40)
 	if j.broken.is_empty(): low = 30; high = 160
 	j.budget = _up(maxf(randf_range(low * 1.1, maxf(high * 1.25, low * 1.4)), 30.0)); j.fee = [45, 50, 55, 60, 70].pick_random() + (45 if j.broken.has("board") else 0)
 	j.say = complaint(j.made, j.broken)
+
+## Makes sure there is a second drive or a roof fan in this PC, so that it can fail. False when there's no room for one.
+func _with(j: Dictionary, role: String) -> bool:
+	if Parts.price(role, j.pick[role]) > 0: return true
+	var all := fitting(j.pick, role).filter(func(id): var q: Dictionary = j.pick.duplicate(); q[role] = id; var p := Perf.of(q); return Parts.price(role, id) > 0 and p.stop == "" and not p.slowed)
+	if all.is_empty(): return false
+	j.pick[role] = all.pick_random(); return true
+
+## What can stand in for a broken part. A second drive needs as much room as the old one, and leaving a part out is no repair.
+static func as_good(pick: Dictionary, role: String) -> Array:
+	return fitting(pick, role).filter(func(id): return not role in ["disk", "roof"] or price(role, id) > 0 and Parts.LIST[role][id].get("tb", 0) >= Parts.LIST[role][pick[role]].get("tb", 0))
 
 ## What the client answers when you ask how it began. Faults that look the same begin in different ways.
 static func clue(made: Dictionary, broken: Dictionary) -> String:
@@ -145,7 +159,8 @@ static func clue(made: Dictionary, broken: Dictionary) -> String:
 		"ram dead": "It crashed a few times last week, with an error screen.", "ram errors": "It can happen at any time, even when I write a letter.",
 		"gpu dead": "The picture flickered for days before that.", "gpu artifacts": "Only in games. Films and letters look fine.", "gpu crash": "Only in games. Films and letters are fine.", "gpu worn": "It roars in games, and it got louder over the year.",
 		"cooler dry": "It’s years old, and nobody has ever opened it.", "cooler worn": "Something in the middle used to rattle. Now it’s quiet.",
-		"drive dead": "It got slower and slower for a week.", "drive slow": "Everything takes long to open. Once a game runs, it runs well.", "fan worn": "The noise comes from the back."}["%s %s" % [r, broken[r]]])
+		"drive dead": "It got slower and slower for a week.", "drive slow": "Everything takes long to open. Once a game runs, it runs well.", "fan worn": "The noise comes from the back.",
+		"disk dead": "For a week it came and went. Now it stays away. Nobody has opened the PC.", "roof worn": "The noise comes from the top."}["%s %s" % [r, broken[r]]])
 	return " ".join(PackedStringArray(out))
 
 static func slip(id: String) -> Dictionary:
@@ -166,6 +181,7 @@ static func complaint(made: Dictionary, broken: Dictionary) -> String:
 	if has.call(["gpu artifacts", "gpu crash"]): return ["Coloured blocks all over my games, and then nothing.", "The picture goes away in the middle of a game. The sound keeps going."].pick_random()
 	if has.call(["cooler dry", "cooler worn", "cooler fan", "film", "cpufan"]): return ["It gets slower and slower, and then it switches itself off.", "It’s so hot you could fry an egg on it."].pick_random()
 	if has.call(["drive slow"]): return "It takes ages to start. I make coffee and it still isn’t ready."
+	if has.call(["disk dead"] + Faults.DISK): return ["My films are gone. The second drive doesn’t show up any more.", "It runs fine, but half my games have vanished. They were on the second drive."].pick_random()
 	return ["It got loud and warm. Something isn’t right.", "It rattles, and it runs warmer than it used to."].pick_random()
 
 
@@ -255,6 +271,9 @@ func judge(j: Dictionary, left_wrong: Array) -> Dictionary:
 	if j.kind == "repair" and left_wrong.is_empty():
 		o.lines.append("It works again.")
 		var before := score(j.was); var now: int = p.score
+		var tb: float = Parts.LIST.disk[j.pick.disk].tb; var had: float = Parts.LIST.disk[j.was.disk].tb
+		if tb < had: bad.call(1 if tb > 0 else 2, "The second drive has %s. The old one had %s." % [Parts._room(tb), Parts._room(had)] if tb > 0 else "The second drive is gone.")
+		if Parts.LIST.roof[j.pick.roof].n == 0 and Parts.LIST.roof[j.was.roof].n > 0: bad.call(2, "The roof fans are gone.")
 		if now < before * 0.85: bad.call(1, "It’s slower than it was: %s points instead of %s." % [Parts._dots(now), Parts._dots(before)])
 	elif left_wrong.is_empty():
 		if j.need.has("tb"):

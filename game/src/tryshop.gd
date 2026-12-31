@@ -1,6 +1,6 @@
 extends "res://src/tryout.gd"
 ## Desktop checks for the workshop. TOUCH=1 with WORK=1 checks the money rules, then changes every kind of part by hand and hands a PC over.
-## SHOP=folder saves pictures of the pages. ROLE=gpu,psu picks which parts to change, PART=13 the PC, TO=aioB what to put in.
+## SHOP=folder saves pictures of the pages. ROLE=gpu,psu picks which parts to change, PART=13 the PC, FROM=diskB and TO=diskE what comes out and goes in, SLIP=diskdata a plug that is loose as well.
 
 var w: Workshop
 
@@ -25,6 +25,9 @@ func _all() -> void:
 		for pick in ([Parts.READY, Parts.samples()[3]] if OS.get_environment("ROLE") == "" else [Parts.samples()[int(OS.get_environment("PART"))]]):
 			if not await _change(role, Parts.whole(pick)): return
 			n += 1; print("  changed by hand: %s" % role)
+		if role in ["disk", "roof"] and OS.get_environment("ROLE") == "": # and one that is broken
+			if not await _change(role, Parts.whole(Parts.READY).merged({"disk": "diskB", "roof": "roofB"}, true)): return
+			n += 1; print("  repaired by hand: %s" % role)
 	if (roles.size() > 3 or "build" in roles) and not await _order(): return
 	print("TOUCH OK, %d parts changed" % n); Models.forget(); get_tree().quit()
 
@@ -40,8 +43,14 @@ func _money() -> bool:
 			if not j.made.is_empty() and not j.broken.is_empty(): twice += 1; if s.level() < 2: return _fail("two faults for a beginner")
 			if j.made.is_empty() and j.broken.is_empty(): return _fail("nothing is wrong with this PC")
 			var need := 0
-			for r in j.broken: var ids := Shop.fitting(j.pick, r); need += ids.map(func(q): return Shop.price(r, q)).min()
+			for r in j.broken: var ids := Shop.as_good(j.pick, r); if ids.is_empty(): return _fail("nothing can replace it: %s" % j); need += ids.map(func(q): return Shop.price(r, q)).min()
 			if need > j.budget: return _fail("can't be repaired for the money: %s" % j)
+			for r in j.broken: if r in ["disk", "roof"] and Shop.price(r, j.pick[r]) == 0: return _fail("broken, but not there: %s" % j)
+			if Faults.DISK.any(func(q): return j.made.has(q)): kinds.plug = kinds.get("plug", 0) + 1; if j.pick.disk == "none": return _fail("a loose plug of no drive: %s" % j)
+			for r in ["disk", "roof"]:
+				if not j.broken.has(r): continue
+				kinds["bad " + r] = kinds.get("bad " + r, 0) + 1; var without: Dictionary = j.duplicate(true); without.pick[r] = {"disk": "none", "roof": "open"}[r]; without.made = {}; without.broken = {}
+				if s.judge(without, []).stars > 3: return _fail("left out, and still happy: %s" % without)
 			for r in j.broken: if not s.buy(j, r, j.pick[r], mini(Shop.price(r, j.pick[r]), Shop.left(j))): return _fail("could not buy")
 			j.made = {}; j.broken = {}; var o := s.judge(j, [])
 			if o.stars != 5 or o.pay != j.fee: return _fail("a good repair is not worth five stars: %s %s" % [o, j])
@@ -72,7 +81,9 @@ func _change(role: String, pick: Dictionary) -> bool:
 	if OS.get_environment("FROM") != "": pick = pick.duplicate(); pick[role] = OS.get_environment("FROM")
 	if into == "": into = pick[role] if role != "paste" else ""
 	_fresh(); var s: Shop = w.shop; var j: Dictionary = s.make("repair"); j.pick = pick.duplicate(); j.was = pick.duplicate(); j.made = {"panel": "out"} if role == "ram" else {}; j.broken = {"cooler": "dry"} if role == "paste" else {role: Shop.KINDS[role][0]} if Shop.KINDS.has(role) else {}; j.budget = 9000
-	if role in ["disk", "roof"]: j.kind = "upgrade"; j.need = {"part": role} if role == "roof" else {"part": role, "tb": 1.0}
+	for q in ["disk", "roof"]: if role == q and Shop.price(q, pick[q]) == 0: j.broken = {}
+	if OS.get_environment("SLIP") != "": j.made = {OS.get_environment("SLIP"): "out"}
+	if role in ["disk", "roof"] and j.broken.is_empty() or into in ["none", "open"]: j.kind = "upgrade"; j.need = {"part": role} if role == "roof" else {"part": role, "tb": 1.0}
 	if into in ["none", "open"]: j.need = {"score": 1} # taken out for good
 	s.offers[0] = j; w.open(); w.client(j); await w._accept(j); w.start(j); await _wait(3)
 	if not g.act is Faults.Boot: return _fail("not at the first start")
@@ -92,7 +103,7 @@ func _change(role: String, pick: Dictionary) -> bool:
 			await _wait(1)
 		if not a.done: return _fail("not finished")
 		await _wait(3)
-	if not j.broken.is_empty() or not j.made.is_empty() and role != "ram" or not j.fit.is_empty(): return _fail("still wrong: %s %s %s" % [j.broken, j.made, j.fit])
+	if not j.broken.is_empty() or not j.made.is_empty() and role != "ram" and not (j.made.has("disksata") and Parts.disk() != "none") or not j.fit.is_empty(): return _fail("still wrong: %s %s %s" % [j.broken, j.made, j.fit])
 	if not await _boot(g.act): return false
 	await _wait(60)
 	if not j.made.is_empty(): return _fail("the cable is still loose")

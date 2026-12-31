@@ -334,7 +334,7 @@ func _fit(j: Dictionary) -> void:
 	for q in g.faults.leds: q.visible = false
 	g.title.text = {"paste": "Fresh paste", "gpu": "Replace the graphics card"}.merged({"disk": "Fit a second drive"} if role == "disk" and Parts.LIST.disk[j.fit.get("old", Parts.pick.disk)].kind == "none" else {"roof": "Fit roof fans"} if role == "roof" and Parts.LIST.roof[j.fit.get("old", Parts.pick.roof)].n == 0 else {}).get(role, "Replace the " + _low(role)); g.tip.visible = false; g.count.text = ""
 	if j.fit.out: _fit_in(j)
-	else: g.run(Swap.new(g).out(role), func(): _fit_in(j))
+	else: g.run(Swap.new(g).out(role).filter(func(q): return not q[0] is Swap.Unplug or q[0].node.visible), func(): _fit_in(j)) # a plug that was never in can’t be pulled
 
 func _fit_in(j: Dictionary) -> void:
 	var role: String = j.fit.role; var made: Dictionary = j.made
@@ -346,6 +346,7 @@ func _fit_in(j: Dictionary) -> void:
 		j.fit = {}; made.clear(); g._reset_parts(); g.route = Swap.new(g).route(); g.hunting = false; g.start_at(g.route.pop_front()); return
 	if role == "ram": made.erase("ram0"); made.erase("ram1")
 	if role == "cooler": made.erase("film")
+	if role == "disk" and Parts.disk() == "none": for q in Faults.DISK: made.erase(q)
 	var was: bool = g.hunting; var title: String = g.title.text; g.start_at(0, "First start"); g.hunting = was; g.title.text = title; g.count.text = ""; g.tip.visible = false; _no_line()
 	for a in g.build.steps[g.index].acts.slice(0, 2): a.finish()
 	var list := Swap.new(g).into(role, j.fit.get("old", "")); made.erase("film") if role in ["cpu", "paste"] else null
