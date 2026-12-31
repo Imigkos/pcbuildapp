@@ -332,6 +332,8 @@ func _boot(b: Faults.Boot) -> bool:
 						var had := b.looks; b.pressed(1); await _wait(3); var row := g.page.find_child(r, true, false) as Control
 						if row == null: return _fail("no row for %s" % r)
 						(row.get_meta("tap") as Callable).call(); await _wait(4)
+						if not g.queue.is_empty() and not await _changing(): return false
+						f = g.faults; b = g.act
 						if f.broken.has(r) or (r != f.broken.keys()[0] if not f.broken.is_empty() else false) and b.looks != had + 1: return _fail("the spare %s told nothing" % r)
 					continue
 				var id: String = bad[0]
@@ -357,6 +359,22 @@ func _on_monitor(id: String) -> Vector2:
 	var q: Vector2 = g.monitor.place_of(id)
 	if q == Vector2.INF or not Rect2(Vector2(20, 190), g.view_size - Vector2(40, 190 + g.view_size.y * 0.24)).has_point(q): print("  note: %s on the monitor is at %s" % [id, q])
 	return q
+
+
+## Takes a part out and puts another one in, until the PC waits for its power button again.
+func _changing() -> bool:
+	for n in 60:
+		await _settle()
+		if g.act is Faults.Boot: return true
+		var a = g.act
+		if a == null: continue
+		if not await _do(a): return false
+		for i in 900:
+			if a.done: break
+			await _wait(1)
+		if not a.done: return _fail("not finished")
+		await _wait(2)
+	return _fail("changing the part never ends")
 
 
 ## Does one action with the thumb.
