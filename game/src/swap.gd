@@ -105,8 +105,9 @@ func out(role: String) -> Array:
 			l.append(_off("cpu", "Lift the processor out by its edges.", Vector3(0, 0, 8), v)); return l
 		"psu":
 			var l := [_unplug("mains", "Always pull the wall cable first."), _unplug("main", "All cables of the old supply come out too. Never mix cables from two supplies. First the wide one."), _unplug("cpu", "The processor’s cable."), _unplug("gpu", "And the graphics card’s cable.")] + _second_out()
+			if b.c.has("diskpower"): l.append(_unplug("diskpower", "The second drive’s power cable too. Its data cable can stay."))
 			l.append(_loosen("ps", "Undo the four screws at the back.")); var a = _place("psu")
-			l.append(_off("psu", "Now pull the old power supply out on the cable side.", Vector3(0, 0, -20), _home(a), {"after": func(): _hide(["mod0", "mod1", "mod2", "backcables"])})); return l
+			l.append(_off("psu", "Now pull the old power supply out on the cable side.", Vector3(0, 0, -20), _home(a), {"after": func(): _hide(["mod0", "mod1", "mod2", "mod3", "backcables"])})); return l
 		"drive":
 			var v := _drive_view(); var l := _card_out(false)
 			l.append_array([_loosen("cs", "Undo the heatsink’s screw.", v), _off("ssdcover", "Lift the heatsink off.", Vector3(0, 0, 8), v), _loosen("ds", "Undo the drive’s own tiny screw.", v),
@@ -118,7 +119,7 @@ func out(role: String) -> Array:
 			if wet: l.append_array(_cooler_out(true))
 			l.append_array([_unplug("main", "Now everything that ties the board to the case. First the big plug."), _unplug("cpu", "The processor’s plug, top left."), _loosen("ms", "The small plugs come off as well. Then undo the board’s screws.")])
 			l[-1][2] = func():
-				for id in b.c: if not id in ["cpufan", "screen", "mains", "gpu"]: _hide(["plug_" + id])
+				for id in b.c: if not id in ["cpufan", "screen", "mains", "gpu", "gpu2", "diskpower", "diskdata"]: _hide(["plug_" + id])
 			l.append([b.show("Lift the board out with everything still on it, and move the parts to the new one.", 1.8, func(t): g.rig.position = Vector3(0, t * 6.0, t * t * 90.0); g.rig.visible = t < 1.0), b.view(Vector3(1, 17.5, 0), 0.12, 0.22, 122), Callable()]); return l
 	return []
 
@@ -178,9 +179,9 @@ func into(role: String) -> Array:
 			for a in b.steps[2].acts: if a is Acts.Swing: l.append([a, v, Callable()])
 			return l + _cooler_in(f.made.has("film"))
 		"psu":
-			var l := [_in("psu")]; var mods := ["mod0", "mod1", "mod2"]; _hide(["psu", "ps", "backcables", "plug_mains", "plug_main", "plug_cpu", "plug_gpu", "plug_gpu2"] + mods)
+			var l := [_in("psu")]; var mods := ["mod0", "mod1", "mod2"] + (["mod3"] if b.p.has("mod3") else []); _hide(["psu", "ps", "backcables", "plug_diskpower", "plug_mains", "plug_main", "plug_cpu", "plug_gpu", "plug_gpu2"] + mods)
 			for id in mods: if _place(id) != null: l.append(_in(id))
-			l.append_array([_fasten("ps", "Fasten it with four screws from the back."), _plug("cpu", "The new supply’s own cables. First the processor, top left."), _plug("main", "The wide 24-pin plug goes on the right edge."), _plug("gpu", "Then the graphics card.")] + _second_in() + [_plug("mains", "And last the wall cable.")]); return l
+			l.append_array([_fasten("ps", "Fasten it with four screws from the back."), _plug("cpu", "The new supply’s own cables. First the processor, top left."), _plug("main", "The wide 24-pin plug goes on the right edge."), _plug("gpu", "Then the graphics card.")] + _second_in() + ([_plug("diskpower", "The second drive’s power cable.")] if b.c.has("diskpower") else []) + [_plug("mains", "And last the wall cable.")]); return l
 		"drive":
 			_hide(["ssd", "ssdcover", "cs", "ds", "gpu", "gs", "plug_gpu", "plug_gpu2", "plug_screen"]); var v := _drive_view(); var acts: Array = _step(_place("ssd")).acts; var l := []
 			for a in acts.slice(2, 8):
@@ -192,7 +193,7 @@ func into(role: String) -> Array:
 
 ## A new board means building half the PC again. These steps are done by hand; the rest is still in the case.
 const BOARD_ROUTE := ["Open the processor socket", "Place the processor", "Close the socket", "Fit the SSD", "Fit the memory", "Fit the cooler’s bracket", "Fit the radiator", "Plug in the pump and its fans", "Peel and paste", "Mount the cooler", "Plug in the cooler’s fan", "Mount the board",
-	"Give the processor power", "Give the board power", "Plug in the case fans", "Connect the front of the case", "Fit the graphics card", "Give the card power", "Connect the outside", "First start"]
+	"Give the processor power", "Give the board power", "Plug in the case fans", "Connect the front of the case", "Connect the drive to the board", "Plug in the roof fans", "Fit the graphics card", "Give the card power", "Connect the outside", "First start"]
 
 func route() -> Array:
 	return range(g.build.steps.size()).filter(func(i): return g.build.steps[i].title in BOARD_ROUTE) # the order depends on the parts

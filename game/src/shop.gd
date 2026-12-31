@@ -70,6 +70,7 @@ static func any_pc() -> Dictionary:
 		b.board = Parts.LIST.board.keys().filter(func(q): return Parts.LIST.board[q].socket == Parts.LIST.cpu[b.cpu].socket).pick_random()
 		b.ram = Parts.LIST.ram.keys().filter(func(q): return Parts.LIST.ram[q].ddr == Parts.LIST.board[b.board].ddr).pick_random()
 		for r in Parts.ROLES: if not r in ["cpu", "board", "ram"]: b[r] = Parts.LIST[r].keys().pick_random()
+		for r in ["disk", "roof"]: if randf() < 0.7: b[r] = Parts.READY[r] # most people do without
 		if not Parts.check(b).is_empty(): continue
 		var p := Perf.of(b)
 		if p.stop == "" and not p.slowed: return b

@@ -286,11 +286,13 @@ func setup(game: Node3D) -> void:
 	if disk != "none":
 		var close_by := view(plugs[1].origin + plugs[1].basis.z * 2.0, PI - (0.25 if disk == "ssd" else -0.55), 0.2, 50 if disk == "ssd" else 32)
 		var low_hand := Vector2(0.3, 0.62) if disk == "ssd" else Vector2(0.60, 0.42)
-		st.call("Connect the second drive", "Some boards switch a SATA port off while an M.2 slot is in use. The manual says which one.", close_by, [
-			plug("diskpower", "Drives like this need two cables. The wide plug brings the power. Its end has an L shape, so it only goes in one way.", plugs[1], {"aside": low_hand, "heavy": 0.2}),
+		st.call("Connect the second drive", "The SSD on the board needs no cables. Drives like this one need two.", close_by, [
+			plug("diskpower", "The wide plug brings the power. Its end has an L shape, so it only goes in one way.", plugs[1], {"aside": low_hand, "heavy": 0.2}),
 			plug("diskdata", "The narrow one carries the data.", plugs[0], {"aside": low_hand, "heavy": 0.2}),
-			_fill(plug("disksata", "Its other end goes into a SATA port, at the board’s edge.", Transform3D(M.EDGE, M.SATA), {"aside": Vector2(0.70, 0.62), "heavy": 0.2}), {"view": view(Vector3(6.0, 16.6, -7), 0.2, 0.3, 36)}, {})])
-		for a in steps[-1].acts: a.set_meta("firm", true)
+			])
+		st.call("Connect the drive to the board", "Some boards switch a SATA port off while an M.2 slot is in use. The manual says which one.", view(Vector3(6.0, 16.6, -7), 0.2, 0.3, 36), [
+			plug("disksata", "The data cable’s other end goes into a SATA port, at the board’s edge.", Transform3D(M.EDGE, M.SATA), {"aside": Vector2(0.70, 0.62), "heavy": 0.2})])
+		for s in steps.slice(-2): for a in s.acts: a.set_meta("firm", true)
 	st.call("Fit the back fan", "Look for the small arrow on the fan’s frame. It shows which way the air goes.", view(Vector3(-6, 25, 2), 0.42, 0.10, 92), [
 		place("rearfan", "This one goes at the back and has to blow the warm air out. Tap the fan to turn it, then drag it to the opening.", move(-19.2, 29.4, 1.8, turned), Vector3(1.0, 0, 17), _with(fan_more, {"turns": 1})),
 		_fill(turn(fs, "Fasten it with its four screws.", {"speed": 1.8}), {"view": view(Vector3(-21, 28, 1), -1.3, 0.1, 66)}, {})])
@@ -376,8 +378,9 @@ func _roof_fans(st: Callable) -> void:
 		acts.append(place("rf%d" % i, "Warm air rises, so a roof fan blows up and out. Tap it to turn it, then drag it under the roof." if i == 0 else "And the one next to it.", move(q.x, q.y, q.z, up), Vector3(0, -2.5, 17), {"by_middle": true, "turn_by": PI, "turn_axis": Vector3(0, 1, 0), "full_turn": 2, "turns": 1 - i, "refuse": "Look at the arrow: like this it would blow the warm air back down. Tap the fan to turn it over." if i == 0 else "", "heavy": 0.0, "clip": "tick", "aside": Vector2(0.5, 0.52)}))
 	acts.append(_fill(turn(kept["rs"], "Fasten it from above with four screws.", {"speed": 1.8}), {"view": view(Vector3(at.x, 42, at.z), 0.25, 0.85, 80)}, {}))
 	if n > 1: acts.append(_fill(show("The other one gets its four screws in the same way.", 1.4, func(t): p.rrest.visible = t > 0.4), {"view": view(Vector3(-6, 42, at.z), 0.25, 0.85, 92)}, {}))
-	acts.append(_fill(plug("roof", ("The two share one plug. " if n > 1 else "") + "AIO_PUMP is free with an air cooler, and a fan runs there too, usually at full speed.", _to(M.heads()["AIO_PUMP"], 0.25), {"aside": Vector2(0.24, 0.36), "heavy": 0.2}), {"view": view(Vector3(-9.6, 34.6, -6), 0.06, 0.05, 44)}, {})); acts[-1].set_meta("firm", true)
 	st.call("Fit the roof fans", "Plug in everything along the board’s top edge first. It’s hard to reach once they hang there.", view(Vector3(1, 30, 2), 0.40, 0.04, 112), acts)
+	var one_plug := plug("roof", ("The two share one plug. " if n > 1 else "") + "AIO_PUMP is free with an air cooler, and a fan runs there too, usually at full speed.", _to(M.heads()["AIO_PUMP"], 0.25), {"aside": Vector2(0.24, 0.36), "heavy": 0.2}); one_plug.set_meta("firm", true)
+	st.call("Plug in the roof fans", "The manual says what each header is for and how fast it runs.", view(Vector3(-9.6, 34.6, -6), 0.06, 0.05, 44), [one_plug])
 
 ## The second drive with its power cable and the two ends of its data cable.
 func _disk(pc: Node3D, flat: Array) -> void:
