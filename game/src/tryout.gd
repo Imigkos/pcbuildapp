@@ -80,15 +80,21 @@ func _scene(q: String, where: String) -> void:
 			if part.size() > 1: (g.page.find_child(part[1], true, false).get_meta("tap") as Callable).call()
 		"next": g.practice = true; g.start_at(int(how)); g.look = g.want.duplicate()
 		"report": Screens.report(g, ["The headphone jack at the front is dead: its cable isn’t plugged in."], {"Chose “Fit the memory” when “Place the processor” comes first.": 1, "It’s the wrong way round.": 3}, true)
+		"which": g.start_hunt(); g.faults.made.clear(); (g.act as Faults.Boot)._press(); g.act.look(); g.act._which_part()
+		"use":
+			g.faults.made.clear(); g.start_at(g.build.steps.size() - 1); for a in g.build.steps[-1].acts: a.finish()
+			g._all_done(); if how == "on": g.use_pc()
+			for k in 70: for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
 		"hunt":
-			var id := how.split(":")[0]; var stop := how.split(":")[1]; g.start_hunt(); g.faults.made.clear(); g.faults.put(id)
+			var id := how.split(":")[0]; var stop := how.split(":")[1]; g.start_hunt(); g.faults.made.clear(); g.faults.broken.clear()
+			if id != "ok": g.faults.put(id.replace("-", "="))
 			g.start_at(g.step_of("First start")); g.act_i = 2; g._begin(); g._power_now(0.0); var b: Faults.Boot = g.act; b._press(); g._power_now(1.0 if b.s.stage > 1 else 0.0)
 			for k in 700:
 				if b.state != "waking": break
-				b.tick(0.016)
+				b.tick(0.016); g.monitor._process(0.016)
+			_monitor_to(b, stop)
 			if stop in ["look", "close", "fix"]:
-				if b.state == "bios": b.from_bios()
-				else: b.look()
+				b.look()
 				g._power_now(0.0)
 				if stop != "look":
 					var at: String = b.f.places(b.s.stage).filter(b.f.wrong_at)[0]; b.place = at; b.state = "close"; g.want = b.f.looks.get(at, b.f.homes[at][2]).duplicate(); b.say(b.f.check_text(at)); g.buttons()
@@ -97,6 +103,22 @@ func _scene(q: String, where: String) -> void:
 				for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
 				if b.state == "fix": b.tick(0.016)
 	await _snap("%s/%s.png" % [where, q.replace("=", "-").replace(":", "-")]); g.practice = false
+
+
+## Goes on from the first picture: bios, load, desk, about, temps, bench@8 (seconds into the run), end.
+func _monitor_to(b: Faults.Boot, stop: String) -> void:
+	if stop in ["failed", "look", "close", "fix", "bios"]: return
+	if b.state == "bios": b._load()
+	if stop == "load": return
+	b._desk()
+	if stop in ["about", "temps"]: b._click(stop)
+	if stop.begins_with("bench") or stop == "end":
+		b._start_bench(); var until := float(stop.split("@")[1]) if "@" in stop else 99.0
+		for k in 4000:
+			if b.state != "bench" or g.monitor.display.run >= until: break
+			g.monitor._process(0.016); b.tick(0.016)
+		for k in 80: g.monitor._process(0.016)
+	g._power_now(1.0 if g.faults.bench == null or not g.faults.bench.get("end", "") in ["heat", "power"] else 0.0)
 
 
 func _snap(file: String) -> void:
@@ -181,6 +203,7 @@ func _play() -> void:
 			await _wait(1)
 		if not a.done: _fail("not finished"); return
 		await _wait(2)
+	if not await _use(): return
 	var top := 0.0; var who := ""
 	for id in g.build.c:
 		if g.build.c[id].bend() > top: top = g.build.c[id].bend(); who = id
@@ -229,16 +252,30 @@ func _shopping() -> bool:
 
 func _hunt() -> void:
 	var n := 0
-	for id in ["mains", "main", "panel", "cpu", "ram0", "ram1", "gpu", "screen", "film", "cpufan", "rear", "fan0", "dir_rear", "dir0", "panel:0", "panel:1", "panel:2", "panel:3", "screen:0", "cpufan:0"]:
-		g.start_hunt(); g.faults.made.clear(); var name: String = id.split(":")[0]
+	var list := ["mains", "main", "panel", "cpu", "ram0", "ram1", "gpu", "screen", "film", "cpufan", "rear", "fan0", "dir_rear", "dir0", "psu=dead", "psu=weak", "board=dead", "cpu=dead", "ram=dead", "ram=errors", "gpu=dead", "gpu=artifacts", "gpu=crash", "gpu=worn", "cooler=dry", "cooler=worn", "drive=dead", "drive=slow", "fan=worn", "panel:0", "panel:1", "panel:2", "panel:3", "screen:0", "cpufan:0"]; var part := OS.get_environment("FAULT").split("/") # 2/4 plays the second quarter of them
+	for id: String in list.filter(func(q): return part.size() < 2 or list.find(q) % int(part[1]) == int(part[0]) - 1):
+		g.start_hunt(); g.faults.made.clear(); g.faults.broken.clear(); var name: String = id.split(":")[0]
 		g.faults.put(name); if ":" in id: g.faults.made[name] = int(id.split(":")[1])
 		elif name in ["panel", "screen", "cpufan"]: g.faults.made[name] = "out"
 		g.start_at(g.step_of("First start")); g.act_i = 2; g._begin()
 		if g.act == null or not await _boot(g.act): return
 		await _wait(60)
-		if not g.finished or not g.faults.made.is_empty(): _fail("%s was not put right: %s" % [id, g.faults.made]); return
+		if not g.finished or not g.faults.made.is_empty() or not g.faults.broken.is_empty(): _fail("%s was not put right: %s" % [id, g.faults.made]); return
 		n += 1; print("  found and fixed: %s" % id)
 	print("TOUCH OK, %d faults" % n); Models.forget(); get_tree().quit()
+
+
+## The finished PC at its monitor: once in order, once with the film still on, so it has to be opened again.
+func _use() -> bool:
+	if g.practice: return true
+	for wrong in [{}, {"film": "on"}]:
+		g.close_page(); g.faults.made = wrong.duplicate(); g.faults.bench = null; (g.choices.get_node("Use") as Button).pressed.emit()
+		if not await _boot(g.act): return false
+		await _wait(60)
+		if g.faults.bench == null or not g.faults.bench.ok: return _fail("the finished PC did not pass its test")
+		if wrong.is_empty() and not g.finished: return _fail("did not come back from the monitor")
+	if g.index != g.step_of("First start") and g.index != g.step_of("First start") + 1: return _fail("the opened PC went to step %d" % g.index)
+	g.monitor.visible = false; return true
 
 
 ## Starts the PC, reads what it does, looks, fixes, and tries again until nothing is wrong.
@@ -246,25 +283,52 @@ func _boot(b: Faults.Boot) -> bool:
 	var f: Faults = g.faults; var fine := false
 	for round in 150:
 		await _settle()
-		if b.done: return true
+		if b.done or g.finished: return true
+		if b != g.act: b = g.act # the closed PC was opened again
 		match b.state:
 			"ready":
 				await _tap(_in_reach(b, g.pc.global_transform * b.button, "the power button"))
-				for i in 900:
-					if b.state in ["failed", "bios"]: break
+				for i in 1500:
+					if b.state in ["failed", "bios", "desk"]: break
 					await _wait(1)
-				if not b.state in ["failed", "bios"]: return _fail("nothing came of pressing the button")
-				if b.state == "failed" and f.symptom().stage == 3: return _fail("a fault without a fault")
-			"failed": b.pressed(1); b.pressed(0)
-			"bios":
-				if f.places(3).any(f.wrong_at):
-					if not _press("Look"): return false
-				else:
-					for i in 2: _press("Go"); await _wait(4)
-					return true
+				if not b.state in ["failed", "bios", "desk"]: return _fail("nothing came of pressing the button")
+				if b.state == "failed" and f.symptom().stage == 3 and not f.broken.has("drive"): return _fail("a fault without a fault")
+			"failed":
+				if b.s.get("means", "") == "": return _fail("nothing to say about this fault")
+				b.pressed(1); b.pressed(0)
+			"bios": # both by a real tap on the monitor
+				if not b.fast: await _tap(_on_monitor("profile")); await _wait(2)
+				if not b.fast: return _fail("the memory's switch did nothing")
+				await _tap(_on_monitor("exit")); await _wait(2)
+				if b.state == "bios": return _fail("could not leave the BIOS")
+				for i in 900:
+					if b.state in ["failed", "desk"]: break
+					await _wait(1)
+			"desk":
+				for id in ["about", "temps"]:
+					await _tap(_on_monitor(id)); await _wait(4)
+					if g.monitor.display.open != id: return _fail("the window %s did not open" % id)
+					await _tap(_on_monitor("shut")); await _wait(24)
+				await _tap(_on_monitor("bench")); await _wait(2)
+				if b.state != "bench": return _fail("the benchmark did not start")
+				for i in 2400:
+					if b.state != "bench": break
+					await _wait(1)
+				if b.state == "bench": return _fail("the benchmark never ends")
+				if OS.get_environment("LOUD") != "": print("    benchmark: %s" % [f.bench])
+				if b.state == "score" and not f.broken.is_empty() and not f.broken.has("fan"): return _fail("the benchmark did not notice %s" % f.broken)
+				if b.state == "failed" and f.made.is_empty() and f.broken.is_empty(): return _fail("a healthy PC failed: %s" % b.s.see)
+			"score": b.pressed(0); return true
 			"look":
 				var all := f.places(b.s.stage); var bad := all.filter(f.wrong_at)
-				if bad.is_empty(): return _fail("nothing to find here: %s" % f.made)
+				if bad.is_empty():
+					if f.broken.is_empty(): return _fail("nothing to find here: %s" % f.made)
+					for r in ["psu" if not f.broken.has("psu") else "cpu", f.broken.keys()[0]]: # first a part that is fine
+						var had := b.looks; b.pressed(1); await _wait(3); var row := g.page.find_child(r, true, false) as Control
+						if row == null: return _fail("no row for %s" % r)
+						(row.get_meta("tap") as Callable).call(); await _wait(4)
+						if f.broken.has(r) or (r != f.broken.keys()[0] if not f.broken.is_empty() else false) and b.looks != had + 1: return _fail("the spare %s told nothing" % r)
+					continue
 				var id: String = bad[0]
 				if not fine: # a place that is all right, once
 					fine = true; var good := all.filter(func(q): return not f.wrong_at(q)); if not good.is_empty(): id = good[0]
@@ -282,6 +346,12 @@ func _boot(b: Faults.Boot) -> bool:
 					if b.todo.is_empty() or b.todo[0][0] != a: break
 					await _wait(1)
 	return _fail("never got it running: %s" % f.made)
+
+
+func _on_monitor(id: String) -> Vector2:
+	var q: Vector2 = g.monitor.place_of(id)
+	if q == Vector2.INF or not Rect2(Vector2(20, 190), g.view_size - Vector2(40, 190 + g.view_size.y * 0.24)).has_point(q): print("  note: %s on the monitor is at %s" % [id, q])
+	return q
 
 
 ## Does one action with the thumb.

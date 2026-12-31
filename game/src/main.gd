@@ -23,6 +23,8 @@ var spins: Array = []
 var sfx := Sfx.new()
 var hints := Hints.new()
 var phone := Phone.new()
+var monitor := Monitor.new() ## stands on the bench, see monitor.gd
+var rush := 0.0 ## how hard the PC works, 0 to 1. Its fans get louder
 var shadow := SubViewport.new() ## a picture taken from the lamp, only when something has moved
 var shadow_for := 0
 var pad: Node3D
@@ -121,6 +123,7 @@ func buttons() -> void:
 		Screens._button(self, choices, "Practice", "Practice without hints" + (" (step %d)" % (p + 1) if p > 0 and p < build.steps.size() else ""), false, start_practice)
 		Screens._button(self, choices, "Hunt", "Find the fault in a broken PC", false, start_hunt)
 	elif finished:
+		if not hunting: Screens._button(self, choices, "Use", "Switch it on and test it", false, use_pc)
 		one = "Another broken PC" if hunting else "Back to the start"; two = "Back to the start" if hunting else "See what you missed" if practice or not faults.leftovers().is_empty() else ""
 	elif act is Faults.Boot:
 		var n: Array = act.names(); one = n[0]; two = n[1]
@@ -172,6 +175,18 @@ func start_hunt() -> void:
 	act.hint = "Press the power button on top of the case."; act.begin()
 
 
+## The finished PC, panels on, at its monitor.
+func use_pc() -> void:
+	finished = false; report.visible = false; title.text = "At the monitor"; var b := Faults.Boot.new(); b.g = self; b.closed = true; b.hint = "Press the power button on top of the case."
+	b.button = build.steps[step_of("First start")].acts[2].button; act = b; b.begin(); buttons()
+
+## Something is wrong with the finished PC, so its panels come off again.
+func open_up(s: Dictionary) -> void:
+	start_at(step_of("First start"))
+	for a in build.steps[index].acts.slice(0, 2): a.finish()
+	act_i = 2; _begin(); act.s = s; act.look("You open the case again. Tap a place to have a closer look.")
+
+
 func miss(t: String) -> void:
 	if practice: missed[t] = missed.get(t, 0) + 1
 
@@ -196,7 +211,7 @@ func _ask_next(i: int) -> void:
 
 ## Build state is easiest to trust from a clean start, so the scene is made anew and stepped forward.
 func start_at(i: int) -> void:
-	finished = false; _wait = 0.0; act = null
+	finished = false; _wait = 0.0; act = null; rush = 0.0; monitor.off(); monitor.visible = false
 	_reset_parts(); _skip_to(i)
 	if i > _case_step(): pc.visible = true; index = i; to_case(1.0)
 	else: _to_table()
@@ -290,12 +305,16 @@ func _next() -> void:
 		else: _begin_queued()
 		return
 	if hunting and act is Faults.Boot: _found(); return
+	if act is Faults.Boot and act.closed: _all_done(); return
 	act_i += 1
 	if act_i < build.steps[index].acts.size(): _begin(); return
 	if not route.is_empty(): _follow_route(); return
 	if index + 1 < build.steps.size(): _enter(index + 1); return
-	# done
 	if not job.is_empty(): act = null; index = build.steps.size(); work.finished(); return
+	_all_done()
+
+
+func _all_done() -> void:
 	finished = true; act = null; index = build.steps.size(); _save(); want = whole(); var left := faults.leftovers()
 	title.text = "It runs"; hint.text = "You built a whole PC, in the order you’d do it for real." if left.is_empty() else "It runs, but not everything in it is right."; tip.visible = false; report.visible = true
 	count.text = ""; phone.fresh(); buttons()
@@ -405,36 +424,6 @@ func power_to(v: float, secs: float) -> void:
 	_fade = create_tween(); _fade.tween_property(self, "power", v, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
-# ---------- the monitor ----------
-func bios(a: Acts.Act) -> void:
-	var ram: Dictionary = Parts.of("ram"); var name := "EXPO" if Parts.socket() == "P" else "XMP"; var bad := false
-	close_page()
-	var card := PanelContainer.new(); var sb := _flat(Color("0c1a24"), 28); sb.border_color = Color("1c2226"); sb.set_border_width_all(18); card.add_theme_stylebox_override("panel", sb)
-	card.set_anchors_preset(Control.PRESET_TOP_WIDE); card.offset_left = 50; card.offset_right = -50; card.offset_top = 260; root_ui.add_child(card); page = card
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 26); card.add_child(v)
-	_label(v, 50, 700, Color("8fd8ff")).text = "BIOS  ·  " + Models.full("board")
-	_label(v, 38, 500, Color("b9c7cc")).text = "The first picture you get. Check that every part is here."
-	for r in [["Processor", Models.full("cpu")], ["Memory", Models.full("ram")], ["Drive", Models.full("drive")], ["Graphics", Models.full("gpu")]] + faults.readings():
-		var h := HBoxContainer.new(); v.add_child(h)
-		var l := _label(h, 42, 500, Color("8fa3aa")); l.text = r[0]; l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.size_flags_stretch_ratio = 0.7
-		var q := _label(h, 42, 600, Color("f3f6f6")); q.text = r[1]; q.size_flags_horizontal = Control.SIZE_EXPAND_FILL; q.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		if r.size() > 2 and r[2]: bad = true; q.add_theme_color_override("font_color", Color("ff8f6b"))
-	var sp := _label(v, 46, 700, Color("ffb27a")); sp.text = "Memory speed: %d MT/s" % ram.slow
-	var note := _label(v, 38, 500, Color("b9c7cc")); note.text = "Slower than what you paid for. Turn on the memory’s own profile, called %s here%s." % [name, " and XMP on other boards" if name == "EXPO" else ""]
-	var b := Button.new(); b.name = "Go"; b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(0, 130); b.text = "Turn on " + name
-	b.add_theme_font_override("font", Models.type(700)); b.add_theme_font_size_override("font_size", 46)
-	for s in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(s, Color("07121a"))
-	for s in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(s, _flat(Color("8fd8ff"), 24))
-	v.add_child(b)
-	if bad: # the page only gives the numbers; what they mean is up to the player
-		var w := Screens._button(self, v, "Look", "Switch off and look inside", false, func(): (a as Faults.Boot).from_bios()); w.custom_minimum_size.y = 120
-	b.pressed.connect(func():
-		sfx.play("click", 15, 0.5)
-		if b.text.begins_with("Turn on"): sp.text = "Memory speed: %d MT/s" % ram.fast; sp.add_theme_color_override("font_color", Color("8ff0b8")); note.text = "Rated speed. Save it, and install the operating system from a USB stick."; b.text = "Save and exit"
-		else:
-			for q in faults.leftovers(): miss("Went past the first page with a fault still in the PC.")
-			close_page(); a.finish())
-
 func close_page() -> void:
 	if page: page.queue_free(); page = null
 	see(true)
@@ -466,6 +455,7 @@ func _world() -> void:
 	back = ShaderMaterial.new(); back.shader = preload("res://shaders/back.gdshader"); back.render_priority = 100
 	var q := QuadMesh.new(); q.size = Vector2(220, 620); var b := Kit.node(q, back, false); b.position.z = -405; cam.add_child(b)
 	var table := Models.bench(); bench = table.material_override; bench.render_priority = 50; add_child(ground); ground.add_child(table); ground.add_child(Models.clutter())
+	monitor.g = self; ground.add_child(monitor)
 	pad = Models.pad(); pad.position = Vector3(0, -5.87, -0.15); ground.add_child(pad)
 	# the lamp's own view of the bench
 	var eye := Camera3D.new(); eye.projection = Camera3D.PROJECTION_ORTHOGONAL; eye.size = 92; eye.near = 5; eye.far = 175; eye.cull_mask = 2
@@ -595,7 +585,7 @@ func _process(dt: float) -> void:
 			if not s.get_meta("off", false): s.rotation.z = angle
 	if build.p.backcables.visible or cam.position.z < 0: # what lies behind the tray is only drawn when you can see behind it
 		for id in ["backcables", "tie0", "tie1", "tie2"]: (build.p[id] as MeshInstance3D).layers = 3 if cam.position.z < 12.0 else 2
-	sfx.hum(power * 0.4)
+	sfx.hum(power * (0.4 + 0.6 * rush))
 	hints.clear()
 	if act and not act.done:
 		act.marks(hints)

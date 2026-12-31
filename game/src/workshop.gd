@@ -161,7 +161,8 @@ func show_job(j: Dictionary) -> void:
 	g.see(false); var v := Screens._sheet(g); _head(v, j); var list := Screens._scroll(v); _picture(list, j, 620)
 	var c := _card(list, "Deal", Color("18272c")); _pair(c, status(j), "")
 	_pair(c, "Left to spend", "€%d of €%d" % [maxi(Shop.left(j), 0), j.budget], GOLD)
-	if j.need.has("score"): _pair(c, "Benchmark wanted", _points(j.need.score)); _pair(c, "This PC", _points(j.points) if j.get("points", 0) > 0 else "not tested yet")
+	if j.need.has("score"): _pair(c, "Benchmark wanted", _points(j.need.score))
+	if j.started: var n: int = j.get("points", 0); _pair(c, "Benchmark", _points(n) if n > 0 else "stopped halfway" if n < 0 else "not tested yet", PALE if n >= 0 else Screens.BAD)
 	if j.need.has("noise"): _pair(c, "At most", "%d dB" % j.need.noise)
 	var chosen: bool = j.kind != "build" or not j.bought.is_empty()
 	if chosen: _text(list, 44, 700, PALE, "The PC"); _parts(list, j)
@@ -225,8 +226,8 @@ func _no_line() -> void: g.create_tween().tween_property(g.line, "size:x", 0.0, 
 
 ## A finished benchmark. The client's page shows what it reached.
 func tested(result: Dictionary) -> void:
-	if g.job.is_empty() or not result.get("done", false): return
-	g.job.points = int(result.score); shop.save()
+	if g.job.is_empty(): return
+	g.job.points = int(result.score) if result.get("done", false) else -1; shop.save()
 
 func _try() -> void:
 	g.act_i = 2; g._begin(); var j: Dictionary = g.job
