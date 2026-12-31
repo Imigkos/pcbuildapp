@@ -80,7 +80,7 @@ func _ready() -> void:
 	if not OS.has_feature("mobile"):
 		if OS.get_environment("ICONS") != "": var t: Node = load("res://src/icon_maker.gd").new(); t.g = self; add_child(t); return
 		if OS.get_environment("SHOT") + OS.get_environment("TOUCH") + OS.get_environment("SHOP") != "":
-			var t: Node = preload("res://src/tryshop.gd").new() if OS.get_environment("TOUCH") == "shop" or OS.get_environment("SHOP") != "" else preload("res://src/tryout.gd").new(); t.g = self; add_child(t)
+			var t: Node = preload("res://src/tryshop.gd").new() if OS.get_environment("WORK") + OS.get_environment("SHOP") != "" else preload("res://src/tryout.gd").new(); t.g = self; add_child(t)
 
 
 # ---------- the build ----------
@@ -511,7 +511,7 @@ func _ui() -> void:
 	for s in ["normal", "hover", "pressed"]: var b := _flat(Color(0.02, 0.04, 0.045, 0.6), 30); b.content_margin_top = 12; b.content_margin_bottom = 12; b.content_margin_left = 30; b.content_margin_right = 34; leave.add_theme_stylebox_override(s, b)
 	line = ColorRect.new(); line.color = Color("ff7a4f"); line.position = Vector2(0, 78); line.size = Vector2(0, 8); root.add_child(line)
 	root_ui = root
-	speed = Button.new(); speed.focus_mode = Control.FOCUS_NONE; speed.set_anchors_preset(Control.PRESET_TOP_LEFT); speed.position = Vector2(48, 110)
+	speed = Button.new(); speed.focus_mode = Control.FOCUS_NONE; speed.set_anchors_preset(Control.PRESET_TOP_LEFT); speed.position = Vector2(48, 214)
 	speed.add_theme_font_override("font", Models.type(600)); speed.add_theme_font_size_override("font_size", 36)
 	for s in ["font_color", "font_hover_color", "font_pressed_color"]: speed.add_theme_color_override(s, Color("c9d0cf"))
 	for s in ["normal", "hover", "pressed"]:

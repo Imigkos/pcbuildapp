@@ -311,7 +311,7 @@ func _begin_fit(role: String, id: String) -> void:
 
 
 func _fit(j: Dictionary) -> void:
-	var role: String = j.fit.role; g._power_now(0.0); g.faults.standby.visible = false
+	var role: String = j.fit.role; g._power_now(0.0); g.monitor.visible = false; g.faults.standby.visible = false
 	for q in g.faults.leds: q.visible = false
 	g.title.text = {"paste": "Fresh paste", "gpu": "Replace the graphics card"}.get(role, "Replace the " + _title(role).to_lower()); g.tip.visible = false; g.count.text = ""
 	if j.fit.out: _fit_in(j)

@@ -1,5 +1,5 @@
 extends "res://src/tryout.gd"
-## Desktop checks for the workshop. TOUCH=shop checks the money rules, then changes every kind of part by hand and hands a PC over.
+## Desktop checks for the workshop. TOUCH=1 with WORK=1 checks the money rules, then changes every kind of part by hand and hands a PC over.
 ## SHOP=folder saves pictures of the pages. ROLE=gpu,psu picks which parts to change.
 
 var w: Workshop
