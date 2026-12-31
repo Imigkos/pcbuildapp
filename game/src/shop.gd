@@ -107,8 +107,8 @@ func _wreck(j: Dictionary) -> void:
 	var mistake := randf() < 0.35 and done > 0
 	if mistake: j.made = slip(["cpu", "ram", "gpu", "panel", "main", "film", "cpufan", "screen"].pick_random())
 	if not mistake or (done >= 5 and randf() < 0.3):
-		var all: Dictionary = KINDS; var roles := all.keys().filter(func(r): return (done > 1 or r in ["gpu", "ram", "psu", "cooler"]))
-		var r: String = roles.pick_random(); j.broken = {r: all[r].pick_random()}
+		var all: Dictionary = KINDS; var roles := all.keys().filter(func(r): return (done > 1 or r in ["gpu", "ram", "psu"] or done > 0 and r == "cooler"))
+		var r: String = roles.pick_random(); j.broken = {r: all[r].pick_random() if done > 0 else all[r][0]}
 	var low := 0; var high := 0
 	for r in j.broken:
 		var all := fitting(j.pick, r).map(func(q): return price(r, q)); all.sort()
