@@ -114,7 +114,7 @@ func setup(game: Node3D) -> void:
 	for i in spots_f.size():
 		loose("ff%d" % i, M.fan(), pc); g.spins.append(p["ff%d" % i].get_node("Spin"))
 		for a in [[1, -1], [-1, 1], [1, 1], [-1, -1]]:
-			var q := Vector3(M.X1 - 0.55, spots_f[i].y + a[0] * 5.25, a[1] * 5.25)
+			var q := Vector3(M.X1 - 0.55, spots_f[i].y + a[0] * M.fan_hole(), a[1] * M.fan_hole())
 			if i == 0: ff.append(q)
 			else: rest.add_mesh(one.mesh, Transform3D(Basis.looking_at(Vector3(-1, 0, 0)), q))
 	one.free()
@@ -130,7 +130,7 @@ func setup(game: Node3D) -> void:
 		for w in 4: k.add(Mat.RUBBER, Kit.tube([Vector3(1.0, 0, -0.9 + w * 0.6), Vector3(2.0, -0.1, -0.9 + w * 0.55), Vector3(2.9, -0.4, -1.4 + w * 0.4), Vector3(3.6, -0.6, -2.2 + w * 0.3)], 0.24, 8))
 		loose("mod%d" % i, k.done(), pc)
 	loose("backcables", M.back_cables(), pc)
-	loose("rearfan", M.fan(), pc); g.spins.append(p.rearfan.get_node("Spin"))
+	loose("rearfan", M.rear_fan(), pc); g.spins.append(p.rearfan.get_node("Spin"))
 	var fs := screws("fs", [Vector3(-21.2, 34.65, -3.45), Vector3(-21.2, 24.15, 7.05), Vector3(-21.2, 34.65, 7.05), Vector3(-21.2, 24.15, -3.45)], Vector3(-1, 0, 0), pc)
 	var flat := [4, 1, 0.075, 0.17, Color("15181a"), Color("3a4247"), false]
 	cable("main", "main", pc, Vector3(9.2, 26, -9.9), Vector3(0, 0, 1), [12, 2, 0.15, 0.4]); c.main.side0 = Vector3.UP; c.main.slack = 11.0; c.main.straight = 1.4; c.main.tail = 1.9
@@ -257,11 +257,11 @@ func setup(game: Node3D) -> void:
 	var fan_acts := [take("front", "Pull off the front panel. It’s only held by clips.", Vector3(13, 0, 0))]; fan_acts[0].view = view(Vector3(6, 19, 0), 0.95, 0.14, 132)
 	for i in spots_f.size():
 		var more := fan_more.duplicate(); more["turns"] = [1, 0, 1][i]; more["aside"] = Vector2(0.36, 0.5)
-		fan_acts.append(place("ff%d" % i, ["Fresh air has to come in here. The arrow on the frame shows which way a fan blows. Tap the fan to turn it, then drag it to the top place.", "The next one. Check its arrow too.", "And the last one."][i], move(spots_f[i].x, spots_f[i].y, 0, turned), Vector3(-1.0, 0, 17), more))
-	fan_acts.append(_fill(turn(fr, "Fasten the top fan with its four screws. They go in from the front.", {"speed": 1.8}), {"view": view(Vector3(M.X1, spots_f[0].y, 0), 1.45, 0.08, 72)}, {}))
-	fan_acts.append(_fill(show("The other fans get their four screws in the same way.", 1.6, func(t): p.frest.visible = t > 0.4), {"view": view(Vector3(M.X1, spots_f[1].y, 0), 1.2, 0.08, 96)}, {}))
+		fan_acts.append(place("ff%d" % i, ["Fresh air has to come in here. The arrow on the frame shows which way a fan blows. Tap the fan to turn it, then drag it to %s." % ("the top place" if spots_f.size() > 1 else "its place"), "The next one. Check its arrow too.", "And the last one."][i], move(spots_f[i].x, spots_f[i].y, 0, turned), Vector3(-1.0, 0, 17), more))
+	fan_acts.append(_fill(turn(fr, "Fasten the %sfan with its four screws. They go in from the front." % ("top " if spots_f.size() > 1 else ""), {"speed": 1.8}), {"view": view(Vector3(M.X1, spots_f[0].y, 0), 1.45, 0.08, 72)}, {}))
+	if spots_f.size() > 1: fan_acts.append(_fill(show("The other fan%s in the same way." % (" gets its four screws" if spots_f.size() == 2 else "s get their four screws"), 1.6, func(t): p.frest.visible = t > 0.4), {"view": view(Vector3(M.X1, spots_f[1].y, 0), 1.2, 0.08, 96)}, {}))
 	fan_acts.append(_fill(place("front", "Press the front panel back on.", Transform3D.IDENTITY, Vector3(13, 0, 0), {"by_middle": true, "heavy": 0.1, "clip": "thunk", "aside": Vector2(0.72, 0.5)}), {"view": view(Vector3(6, 19, 0), 0.95, 0.14, 132)}, {}))
-	st.call("Fit the front fans", "Cool air comes in at the front, warm air leaves at the back.", view(Vector3(8, 22, 0), 0.42, 0.10, 118), fan_acts)
+	st.call("Fit the front fans" if spots_f.size() > 1 else "Fit the front fan", "Cool air comes in at the front, warm air leaves at the back.", view(Vector3(8, 22, 0), 0.42, 0.10, 118), fan_acts)
 	st.call("Mount the board", "Start with the centre screw, and stop when each one is snug.", view(Vector3(1, 17.5, 0), 0.12, 0.22, 122), [
 		_fill(Acts.Place.new(), {"node": rig, "to": Transform3D.IDENTITY, "out": Vector3(0, 0, 24), "side": Vector3(1.4, 0, 0), "box": AABB(Vector3(-18.5, M.BOARD_LOW, -9), Vector3(24.4, 35.4 - M.BOARD_LOW, 9)), "heavy": 0.2, "clip": "thunk", "aside": Vector2(0.52, 0.56), "hint": "Lower the board onto the standoffs, with its ports towards the back of the case."}, {}),
 		_fill(turn(ms, ("Nine" if Parts.atx() else "Eight") + " screws, one after the other. Begin in the middle.", {"first": 4, "why_first": "Start with the centre screw. It holds the board in line for all the others.", "speed": 2.0}), {"view": view(Vector3(-5, 19, -8), 0.10, 0.26, 92)}, {})])
@@ -293,7 +293,7 @@ func setup(game: Node3D) -> void:
 		st.call("Connect the drive to the board", "Some boards switch a SATA port off while an M.2 slot is in use. The manual says which one.", view(Vector3(6.0, 16.6, -7), 0.2, 0.3, 36), [
 			plug("disksata", "The data cable’s other end goes into a SATA port, at the board’s edge.", Transform3D(M.EDGE, M.SATA), {"aside": Vector2(0.70, 0.62), "heavy": 0.2})])
 	st.call("Fit the back fan", "Look for the small arrow on the fan’s frame. It shows which way the air goes.", view(Vector3(-6, 25, 2), 0.42, 0.10, 92), [
-		place("rearfan", "This one goes at the back and has to blow the warm air out. Tap the fan to turn it, then drag it to the opening.", move(-19.2, 29.4, 1.8, turned), Vector3(1.0, 0, 17), _with(fan_more, {"turns": 1})),
+		place("rearfan", "This one goes at the back and has to blow the warm air out. Tap the fan to turn it, then drag it to the opening.", move(M.X0 + 0.6 + M.fan_deep() / 2, 29.4, 1.8, turned), Vector3(1.0, 0, 17), _with(fan_more, {"turns": 1})),
 		_fill(turn(fs, "Fasten it with its four screws.", {"speed": 1.8}), {"view": view(Vector3(-21, 28, 1), -1.3, 0.1, 66)}, {})])
 	st.call("Give the processor power", "It’s the cable people forget, and the PC won’t start without it.", view(Vector3(-12, 33, -6), 0.16, 0.24, 48), [
 		_fill(Acts.Tap.new(), {"parent": pc, "hint": "These two plugs look alike. Tap the one for the processor. It splits into 4 + 4.", "spots": [[Vector3(-14.6, 30.0, 9.5), func(): g.refuse("That’s the graphics plug. It splits into 6 + 2, and its corners are shaped so it won’t go in here."); return false], [Vector3(-9.0, 30.0, 9.5), func(): p.decoy.visible = false; g.sfx.play("click", 15, 0.5); return true]], "at_end": func(): p.decoy.visible = false}, {}),

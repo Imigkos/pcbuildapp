@@ -23,7 +23,7 @@ static func of(pick: Dictionary, made := {}, broken := {}) -> Dictionary:
 	if broken.get("gpu") == "worn" and not igpu: o.gpu_c = maxf(o.gpu_c, 92.0)
 	o.idle_c = o.case_c * 0.4 + 17.0 + 8.0 / hold
 	var hot: bool = o.cpu_c >= 118.0 and hold < 0.5 # a cooler that is only too small makes it slow, it does not switch it off
-	var slow := clampf(1.0 - (o.cpu_c - 95.0) / 70.0, 0.35, 1.0); var slow_g := clampf(1.0 - (o.gpu_c - 84.0) / 50.0, 0.5, 1.0)
+	var slow := clampf(1.0 - (o.cpu_c - 95.0) / 70.0, 0.1, 1.0); var slow_g := clampf(1.0 - (o.gpu_c - 84.0) / 50.0, 0.5, 1.0)
 	o.slowed = slow < 1.0 or slow_g < 1.0
 	var ram: float = 0.93 if made.has("ram_slot") else 1.0
 	o.cpu_score = roundi(float(cpu.get("score", 1000)) * slow * ram); o.gpu_score = roundi(float(gpu.get("score", 0)) * slow_g)
@@ -51,7 +51,7 @@ static func _noise(fans: Array, rest: Array) -> float:
 
 ## [how well air moves, 1 is good; how loud each turning case fan is]
 static func _fans(pick: Dictionary, made: Dictionary, broken: Dictionary) -> Array:
-	var box: Dictionary = Parts.LIST["case"].get(pick.get("case", ""), {}); var n: int = int(box.get("front", 2)) + 1
+	var box: Dictionary = Parts.LIST["case"].get(pick.get("case", ""), {}); var n: int = Parts.fronts(pick) + 1
 	var f: Dictionary = Parts.LIST.get("fan", {}).get(pick.get("fan", ""), {}); var dead := 0; var back := 0
 	for id in made:
 		if (id as String).begins_with("dir"): back += 1
