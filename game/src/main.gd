@@ -86,8 +86,7 @@ func _kept(mode: String) -> Dictionary:
 	var f := ConfigFile.new(); var ok := f.load("user://save.cfg") == OK; var o := {"pick": Parts.READY.duplicate(), "step": 0, "made": {}, "broken": {}, "missed": {}}
 	if not ok: return o
 	for k in o: o[k] = f.get_value(mode, k, o[k])
-	for r in Parts.ROLES:
-		if not Parts.LIST[r].has(o.pick.get(r)): o.pick = Parts.READY.duplicate(); o.step = 0; break
+	o.pick = Parts.whole(o.pick)
 	return o
 
 
@@ -223,7 +222,7 @@ func _reset_parts() -> void:
 func _shell() -> void:
 	var dy := Models.Y0 + 5.2; Build.LIE.origin.y = 3.4 + dy; ground.position.y = dy
 	Kit.set_light("room", Vector3(Models.X1 - 0.4, Models.Y0 + 0.2, Models.SHROUD))
-	var c: Array = {"tower": [Vector3(-8, 26.6, 0.8), Vector3(4.6, 6.1, 6.4)], "twin": [Vector3(-9, 26.6, 1.6), Vector3(8.0, 6.1, 6.4)], "low": [Vector3(-9, 26.6, -4.0), Vector3(4.8, 4.6, 2.4)]}[Parts.pick.cooler]
+	var c: Array = {"tower": [Vector3(-8, 26.6, 0.8), Vector3(4.6, 6.1, 6.4)], "twin": [Vector3(-9, 26.6, 1.6), Vector3(8.0, 6.1, 6.4)], "low": [Vector3(-9, 26.6, -4.0), Vector3(4.8, 4.6, 2.4)], "liquid": [Vector3(-9, 26.6, -4.6), Vector3(3.8, 3.8, 2.4)]}[Parts.shape()]
 	Kit.set_light("cooler_at", c[0]); Kit.set_light("cooler_half", c[1])
 	pc.add_child(Models.pc_case()); rig.add_child(Models.board())
 	var pb := Models.power_button(); pb.position = Vector3(Models.X1 - 2.4, Models.Y1 + 0.1, 8.2); pc.add_child(pb)
@@ -388,7 +387,7 @@ func lay_solids(card: bool) -> void:
 	var list: Array[AABB] = [
 		AABB(Vector3(-40, -40, -40), Vector3(100, 40 + Models.SHROUD, 80)),
 		AABB(Vector3(-18.6, Models.BOARD_LOW, -40), Vector3(24.6, 35.5 - Models.BOARD_LOW, 40 + Models.B.z + 0.3)), AABB(Vector3(-40, -40, -40), Vector3(100, 100, 40 + Models.TRAY + 0.9)),
-		AABB(Vector3(Models.X1 - 3.6, -10, -20), Vector3(10, 60, 40)), {"tower": AABB(Vector3(-12.6, 20.3, -9), Vector3(9.9, 12.6, 17)), "twin": AABB(Vector3(-17.4, 20.3, -4), Vector3(16.6, 12.6, 13)), "low": AABB(Vector3(-14.2, 21.8, -8), Vector3(10.4, 9.6, 6.5))}[Parts.pick.cooler], AABB(Vector3(-1.1, 19.4, -9), Vector3(3.5, 14.4, 5.0)),
+		AABB(Vector3(Models.X1 - 3.6, -10, -20), Vector3(10, 60, 40)), {"tower": AABB(Vector3(-12.6, 20.3, -9), Vector3(9.9, 12.6, 17)), "twin": AABB(Vector3(-17.4, 20.3, -4), Vector3(16.6, 12.6, 13)), "low": AABB(Vector3(-14.2, 21.8, -8), Vector3(10.4, 9.6, 6.5)), "liquid": AABB(Vector3(-12.8, 22.8, -8), Vector3(7.6, 7.6, 5.4))}[Parts.shape()], AABB(Vector3(-1.1, 19.4, -9), Vector3(3.5, 14.4, 5.0)),
 	]
 	if card: list.append(AABB(Models.GPU_AT + Vector3(-2, -Models.GPU_DEEP - 0.3, 0), Vector3(Models.GPU_LEN + 2.4, Models.GPU_DEEP + 0.9, 13.2)))
 	for k in build.c:
