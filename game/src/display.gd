@@ -152,9 +152,9 @@ func _nodrive() -> void:
 func _bios() -> void:
 	fill(Color("0a141c")); draw_rect(Rect2(0, 0, 960, 58), Color("132430")); draw_rect(Rect2(0, 56, 960, 3), EMBER)
 	say(Models.full("board"), 24, 40, 30, INK, 700); say("UEFI setup", 24 + _font(700).get_string_size(Models.full("board"), 0, -1, 30).x + 18, 40, 24, DIM); say(Time.get_time_string_from_system().left(5), 836, 40, 30, BLUE, 600, HORIZONTAL_ALIGNMENT_RIGHT, 100)
-	panel(Rect2(20, 74, 560, 250), Color("101f2a")); var y := 114.0
+	panel(Rect2(20, 74, 560, 250), Color("101f2a")); var y := 114.0; var step := minf(47.0, 196.0 / maxf(d.get("rows", []).size() - 1.0, 1.0))
 	for r in d.get("rows", []):
-		say(r[0], 40, y, 25, DIM); say(r[1], 178, y, 26, HOT if r[2] else INK, 600, HORIZONTAL_ALIGNMENT_LEFT, 392); y += 47.0
+		say(r[0], 40, y, 25, DIM); say(r[1], 178, y, 26, HOT if r[2] else INK, 600, HORIZONTAL_ALIGNMENT_LEFT, 392); y += step
 	# heat and fans, which change while you look
 	panel(Rect2(596, 74, 344, 250), Color("101f2a")); say("Processor", 616, 108, 24, DIM); var bad: bool = d.get("hot", false)
 	var heat: float = d.get("heat", 40.0) + (minf(t * 0.6, 14.0) if bad else sin(t) * 0.6)
@@ -196,6 +196,8 @@ func _desk() -> void:
 			1: draw_rect(Rect2(c.x - 5, c.y - 28, 10, 40), INK); draw_circle(c + Vector2(0, 18), 12, INK); draw_rect(Rect2(c.x - 2, c.y - 10, 4, 24), HOT); draw_circle(c + Vector2(0, 18), 7, HOT)
 			2: panel(Rect2(c.x - 28, c.y - 22, 56, 36), INK, 4); panel(Rect2(c.x - 24, c.y - 18, 48, 28), Color("2f6f9a"), 2); draw_rect(Rect2(c.x - 14, c.y + 20, 28, 5), INK)
 		say(icons[i][1], r.position.x - 20, r.position.y + 122, 25, Color.WHITE, 600, HORIZONTAL_ALIGNMENT_CENTER, 190)
+	if d.get("disk", "") != "": # the second drive, when the PC can see it
+		panel(Rect2(213, 28, 84, 84), Color("6b5a3e"), 18); panel(Rect2(229, 48, 52, 44), INK, 6); draw_rect(Rect2(229, 78, 52, 3), Color("6b5a3e")); draw_circle(Vector2(271, 86), 3.5, GOOD); say(d.disk, 160, 144, 25, Color.WHITE, 600, HORIZONTAL_ALIGNMENT_CENTER, 190)
 	draw_rect(Rect2(0, 488, 960, 52), Color(0.05, 0.08, 0.11, 0.92)); _logo(Vector2(480, 514), 17.0); say(Time.get_time_string_from_system().left(5), 836, 523, 26, INK, 600, HORIZONTAL_ALIGNMENT_RIGHT, 100)
 	if d.get("warn", "") != "": panel(Rect2(560, 372, 384, 104), Color("2a1d1a"), 10, HOT); say("Drive is failing", 580, 408, 26, HOT, 700); say("Copy your files off it now.", 580, 446, 24, INK)
 	if d.has("crash"):
@@ -209,8 +211,8 @@ func _desk() -> void:
 func _window() -> void:
 	var r := Rect2(212, 26, 716, 440); panel(r, Color("101a21"), 12, Color("3a4c58")); draw_rect(Rect2(214, 28, 712, 52), Color("1a2831")); say("This PC" if open == "about" else "Heat and fans", 236, 64, 28, INK, 700)
 	var x := Rect2(862, 30, 60, 48); hots.append([Rect2(212, 26, 716, 440), "stay"]); hots.append([x, "shut"]); draw_line(Vector2(880, 42), Vector2(904, 66), INK, 3, true); draw_line(Vector2(904, 42), Vector2(880, 66), INK, 3, true)
-	var y := 124.0
-	for q in d.get(open, []): say(q[0], 240, y, 26, DIM); say(q[1], 420, y, 27, HOT if q.size() > 2 and q[2] else INK, 600, HORIZONTAL_ALIGNMENT_LEFT, 490); y += 50.0
+	var y := 124.0; var step := minf(50.0, 322.0 / maxf(d.get(open, []).size() - 1.0, 1.0))
+	for q in d.get(open, []): say(q[0], 240, y, 26, DIM); say(q[1], 420, y, 27, HOT if q.size() > 2 and q[2] else INK, 600, HORIZONTAL_ALIGNMENT_LEFT, 490); y += step
 
 
 func _bench() -> void:

@@ -127,6 +127,7 @@ func buttons() -> void:
 		one = "Another broken PC" if hunting else "Back to the start"; two = "Back to the start" if hunting else "See what you missed" if practice or not faults.leftovers().is_empty() else ""
 	elif act is Faults.Boot:
 		var n: Array = act.names(); one = n[0]; two = n[1]
+		for q in act.more(): Screens._button(self, choices, q[0], q[1], false, q[2])
 		if not job.is_empty() and act.state == "ready" and two == "": two = "Replace a part"
 	else:
 		two = faults.may_skip(act)

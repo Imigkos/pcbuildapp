@@ -14,10 +14,13 @@ const KINDS := {
 	"cooler": {"dry": ["The paste under the cooler has dried out, so the processor runs hot.", ""], "worn": ["The cooler’s own fan barely turns, so the processor overheats.", ""]},
 	"drive": {"dead": ["The drive is dead, so there is nothing to start from.", "The board doesn’t see a drive. It sits under the heatsink and rarely comes loose, so the drive itself is broken."], "slow": ["The drive is failing and will lose files.", ""]},
 	"fan": {"worn": ["A case fan rattles and moves no air.", ""]},
+	"disk": {"dead": ["The second drive is dead, and everything on it is out of reach.", ""]},
+	"roof": {"worn": ["A roof fan rattles and moves no air.", ""]},
 }
 
 const M := preload("res://src/models.gd")
 const ERRORS := ["MEMORY_MANAGEMENT", "PAGE_FAULT_IN_NONPAGED_AREA", "0xc0000005"] ## what bad memory looks like: two stop screens and a program that falls over
+const DISK := ["diskpower", "diskdata", "disksata"] ## the plugs of the second drive
 const LIGHTS := ["CPU", "DRAM", "VGA", "BOOT"]
 const LIGHT_COLOURS := [Color(1.0, 0.16, 0.1), Color(1.0, 0.72, 0.1), Color(0.95, 0.97, 1.0), Color(0.25, 1.0, 0.4)]
 
@@ -140,6 +143,7 @@ func still() -> void:
 	b.p.rearfan.get_node("Spin").set_meta("off", made.has("rear") or broken.get("fan") == "worn")
 	for i in 3:
 		if b.p.has("ff%d" % i): b.p["ff%d" % i].get_node("Spin").set_meta("off", made.has("fan%d" % i) or (i == 2 and not acts.has("fan2") and made.has("fan1")))
+	if b.p.has("rf0"): b.p.rf0.get_node("Spin").set_meta("off", broken.get("roof") == "worn")
 	var n := 0
 	for q in b.p.gpu.find_children("Spin", "", true, false): q.set_meta("off", made.has("gpu") or broken.get("gpu") == "dead" or (n == 0 and broken.get("gpu") == "worn")); n += 1
 
@@ -177,11 +181,15 @@ func perf() -> Dictionary: var o := Perf.of(Parts.pick, made, broken); o["health
 func bios_page(fast: bool) -> Dictionary:
 	var ram: Dictionary = Parts.of("ram"); var o := perf(); var hot := made.has("film") or cooler_stopped(); var n: int = M.front_fans().size() + 1; var dead := dead_fans() + (1 if broken.get("fan") == "worn" else 0)
 	if made.has("fan1") and not acts.has("fan2") and n == 4: dead += 1
+	var roof: int = Parts.of("roof").n; n += roof; dead += 1 if broken.get("roof") == "worn" else 0
 	var gone: bool = broken.get("drive") == "dead"; var card := Models.full("gpu")
-	return {"rows": [["Processor", Models.full("cpu"), false], ["Memory", Models.full("ram"), false], ["Drive", "Not found" if gone else Models.full("drive") + (", failing" if broken.get("drive") == "slow" else ""), broken.has("drive")], ["Graphics", card, false], ["Picture", "from the processor" if on_board_port() else "from the graphics card", on_board_port()]],
+	return {"rows": [["Processor", Models.full("cpu"), false], ["Memory", Models.full("ram"), false], ["Drive", "Not found" if gone else Models.full("drive") + (", failing" if broken.get("drive") == "slow" else ""), broken.has("drive")]] + ([["2nd drive", "Not found" if no_disk() else Models.full("disk"), no_disk()]] if Parts.disk() != "none" else []) + [["Graphics", card, false], ["Picture", "from the processor" if on_board_port() else "from the graphics card", on_board_port()]],
 		"heat": 84.0 if made.has("film") else 74.0 if cooler_stopped() else float(o.idle_c) + (12.0 if broken.get("cooler") == "dry" else 0.0), "hot": hot, "fan": 0 if made.has("cpufan") else 140 if broken.get("cooler") == "worn" else 720, "fan_bad": cooler_stopped() or made.has("cpufan"),
 		"fans": "%d of %d turning" % [n - dead, n], "fans_bad": dead > 0, "inside": 29 + 4 * (backwards() + dead), "inside_bad": backwards() > 0 or dead > 1, "fast": fast, "slow": ram.slow, "speed": ram.fast, "profile": profile()}
 
+## The board can't see the second drive: a plug is out, at the drive or at the board, or the drive is dead. It looks the same.
+func no_disk() -> bool: return Parts.disk() != "none" and (broken.get("disk") == "dead" or DISK.any(func(q): return made.has(q)))
+func rattles() -> bool: return broken.get("fan") == "worn" or broken.get("roof") == "worn"
 func cooler_stopped() -> bool: return made.get("cpufan") is String or broken.get("cooler") == "worn"
 static func profile() -> String: return "EXPO" if Parts.socket() == "P" else "XMP"
 
@@ -212,7 +220,8 @@ func verdict(o: Dictionary) -> Dictionary:
 	if o.cpu_c > well.cpu_c + 9 or o.score < well.score * 0.96: return {"stage": 3, "see": "It finished, but the processor got too hot and slowed itself down." if o.slowed else "It finished, but the processor reached %d °C. With this cooler it should stay near %d °C." % [o.cpu_c, well.cpu_c], "means": "Its heat isn’t getting away fast enough. Look under the cooler, at its fan and at the case fans."}
 	if broken.get("drive") == "slow": return {"stage": 3, "see": "The speed is fine, but it took very long to start, and there’s a warning about the drive.", "means": "A drive that reports errors is about to die. Copy the files off it, then replace it."}
 	if made.has("cpufan"): return {"stage": 3, "see": "The speed is right, but the board warned about the processor’s fan, and that fan roars all the time.", "means": "The fan turns, only the board can’t see or control it. Its plug sits on the wrong header."}
-	if broken.get("fan") == "worn": return {"stage": 3, "see": "The speed is right, but something in the case rattles, and it’s warmer in there than it should be.", "means": "A rattle that comes with the fans is a worn bearing. One case fan stands still, though its plug is in."}
+	if no_disk(): return {"stage": 3, "see": "The speed is right, but the second drive is missing on the desktop and in This PC.", "means": "The board can’t see it. Such a drive has two plugs of its own, and its data cable ends at the board. Check all three. If they’re in, the drive itself is dead."}
+	if rattles(): return {"stage": 3, "see": "The speed is right, but something in the case rattles.", "means": "A rattle that comes with the fans is a worn bearing. Watch every fan while the PC runs, at the front, the back and the roof. One stands still, though its plug is in."}
 	if backwards() + dead_fans() > 0: return {"stage": 3, "see": "The speed is right, but the air in the case reached %d °C. With these parts it should be about %d °C." % [o.case_c, Perf.of(Parts.pick).case_c], "means": "Cool air should come in at the front and leave at the back. Does every fan turn, and which way does its arrow point?"}
 	return {}
 
@@ -228,6 +237,7 @@ func leftovers() -> Array:
 		elif (id as String).begins_with("dir"): o.append("The %s front fan blows out instead of in." % _which(int((id as String).right(1))))
 	if made.has("screen") and made.screen is int: o.append("The monitor hangs on the board, so the graphics card does nothing.")
 	for r in broken: o.append(KINDS[r][broken[r]][0])
+	if DISK.any(func(q): return made.has(q)): o.append("The second drive is missing, because one of its plugs isn’t in.")
 	if made.has("audio"): o.append("The headphone jack at the front is dead: its cable isn’t plugged in.")
 	if made.has("usb"): o.append("The USB ports at the front are dead: their cable isn’t plugged in.")
 	return o
@@ -241,6 +251,7 @@ func places(stage: int) -> Array:
 	if stage < 3: return ["mains", "main", "panel", "cpu", "ram", "gpu", "screen"]
 	var o := ["cooler", "cpufan", "rear", "dir_rear"]
 	if acts.screen.others.size() > 0 and Parts.of("cpu").get("igpu", false): o.append("screen")
+	if Parts.disk() != "none": o.append_array(DISK)
 	for i in 3:
 		if acts.has("fan%d" % i): o.append("fan%d" % i)
 		if acts.has("dir%d" % i): o.append("dir%d" % i)
@@ -258,7 +269,8 @@ func check_text(place: String) -> String:
 	if place.begins_with("dir"): return "The small arrow shows where the air goes. " + ("At the back it should point out of the case." if place == "dir_rear" else "At the front it should point into the case.")
 	return {"mains": "The wall cable. It should sit deep in the power supply’s socket.", "main": "The wide 24-pin plug. It should sit flat in its socket, with no gap.", "panel": "The power button’s plug. It belongs in the top row, on the third and fourth pin from the left.",
 		"cpu": "The processor’s power plug belongs here, in the top corner.", "ram": "Both sticks should sit level, with the white latches closed at both ends.", "gpu": "The card’s own power plug belongs here.", "screen": "The monitor’s cable should be in the graphics card, not in the board further up.",
-		"cooler": "You’re looking in from above, under the cooler. A little soft grey paste belongs between it and the processor, and nothing else.", "cpufan": "The cooler’s fan belongs on the header called CPU_FAN, not on AIO_PUMP next to it.", "rear": "Is the back fan’s plug sitting on this header?"}[place]
+		"cooler": "You’re looking in from above, under the cooler. A little soft grey paste belongs between it and the processor, and nothing else.", "cpufan": "The cooler’s fan belongs on the header called CPU_FAN, not on AIO_PUMP next to it.", "rear": "Is the back fan’s plug sitting on this header?",
+		"diskpower": "The second drive’s wide plug brings its power. It belongs right here.", "diskdata": "The second drive’s narrow plug carries the data. It belongs right here.", "disksata": "The second drive’s data cable ends here, in a SATA port at the board’s edge."}[place]
 
 
 ## The actions that put it right, ready to play.
@@ -290,7 +302,10 @@ func cure(place: String) -> Array:
 ## One hidden fault for the game of finding it: a mistake, or "role=kind" for a broken part. Common ones come more often.
 func plant(last: String) -> String:
 	var bag := ["cpu", "ram0", "ram1", "gpu", "panel", "screen", "main", "film", "film", "cpufan", "rear", "dir_rear", "dir0", "fan0",
-		"psu=dead", "psu=weak", "psu=weak", "board=dead", "ram=dead", "ram=errors", "ram=errors", "gpu=dead", "gpu=artifacts", "gpu=artifacts", "gpu=crash", "gpu=worn", "cooler=dry", "cooler=worn", "drive=dead", "drive=slow"].filter(func(q): return q.left(3) != last.left(3))
+		"psu=dead", "psu=weak", "psu=weak", "board=dead", "ram=dead", "ram=errors", "ram=errors", "gpu=dead", "gpu=artifacts", "gpu=artifacts", "gpu=crash", "gpu=worn", "cooler=dry", "cooler=worn", "drive=dead", "drive=slow"]
+	if Parts.disk() != "none": bag.append_array(["disk=dead", "disk=dead", "diskpower", "diskdata", "disksata"])
+	if Parts.of("roof").n > 0: bag.append_array(["roof=worn", "roof=worn"])
+	bag = bag.filter(func(q): return q.left(3) != last.left(3))
 	var id: String = bag.pick_random(); put(id); return id
 
 func put(id: String) -> void:
@@ -322,6 +337,8 @@ class Boot:
 	var result := {}
 	var error := randi() % 3 ## bad memory never fails the same way twice in a row
 	var aside := false ## looking at the PC while the benchmark runs
+	var behind := false ## looking at the back of the board
+	var _rattle := 0.0
 	var beat := 0 ## how far this start has come
 
 	func begin() -> void: f = g.faults; m = g.monitor; tries = 0; looks = 0; setup_done = setup_done or closed or g.hunting; fast = setup_done; _ready_to_start(hint)
@@ -335,7 +352,7 @@ class Boot:
 	func _to_monitor() -> void: _view(m.close_up())
 
 	func _ready_to_start(text: String) -> void:
-		state = "ready"; g.power_to(0.0, 0.3); f.still(); _dark(); _view(_whole()); say(text); m.visible = true; m.off(); m.display.flaw = 0.0; g.rush = 0.0; aside = false
+		state = "ready"; behind = false; g.power_to(0.0, 0.3); f.still(); _dark(); _view(_whole()); say(text); m.visible = true; m.off(); m.display.flaw = 0.0; g.rush = 0.0; aside = false
 		f.standby.visible = not (f.made.has("mains") or f.made.has("main") or f.broken.get("psu") == "dead"); g.buttons()
 
 	func _dark() -> void:
@@ -355,6 +372,9 @@ class Boot:
 
 	func tick(dt: float) -> void:
 		clock += dt
+		if g.power > 0.5 and f.rattles():
+			_rattle -= dt
+			if _rattle <= 0.0: _rattle = randf_range(0.12, 0.34); g.sfx.play("rattle")
 		if state == "fix": _fixing(dt); return
 		if state == "bench": _benching(); return
 		if state != "waking": return
@@ -397,8 +417,9 @@ class Boot:
 
 	func _desk(text := "It works. But does it hold when it has to work hard? The benchmark finds out.") -> void:
 		state = "desk"; var o := f.perf(); var ram: Dictionary = Parts.of("ram"); var no: bool = f.on_board_port()
-		m.show_page("desk", {"warn": "drive" if f.broken.get("drive") == "slow" else "",
-			"about": [["Processor", Models.full("cpu")], ["Graphics", "built into the processor" if no else Models.full("gpu"), no], ["Memory", "%d GB, %d MT/s" % [ram.gb, ram.fast if fast else ram.slow], not fast], ["Board", Models.full("board")], ["Drive", Models.full("drive")], ["System", Models.full("os")], ["Score", str(f.bench.score) if f.bench != null and f.bench.score > 0 else "not tested yet"]],
+		var two := Parts.disk() != "none"
+		m.show_page("desk", {"disk": Models.name_of("disk")[1] if two and not f.no_disk() else "", "warn": "drive" if f.broken.get("drive") == "slow" else "",
+			"about": [["Processor", Models.full("cpu")], ["Graphics", "built into the processor" if no else Models.full("gpu"), no], ["Memory", "%d GB, %d MT/s" % [ram.gb, ram.fast if fast else ram.slow], not fast], ["Board", Models.full("board")], ["Drive", Models.full("drive")]] + ([["2nd drive", "not found" if f.no_disk() else Models.full("disk"), f.no_disk()]] if two else []) + [["System", Models.full("os")], ["Score", str(f.bench.score) if f.bench != null and f.bench.score > 0 else "not tested yet"]],
 			"temps": [["Processor", "%d °C at rest" % o.idle_c, o.idle_c > 55], ["Graphics", "0 °C, not in use" if no else "38 °C at rest", no], ["In the case", "%d °C" % f.bios_page(fast).inside], ["Cooler fan", "0 rpm" if f.made.has("cpufan") else "140 rpm" if f.cooler_stopped() else "720 rpm", f.cooler_stopped() or f.made.has("cpufan")], ["Noise", "about %d dB under load" % roundi(o.noise)], ["Power", "about %d W under load" % o.watts], ["", "Heat at rest says little. Load it."]]})
 		g.sfx.play("start"); say(text); g.buttons()
 
@@ -462,6 +483,14 @@ class Boot:
 			"close": return ["Fix this", "This looks right"]
 		return ["", ""]
 
+	## Further buttons: [name, words, what it does].
+	func more() -> Array:
+		if state == "desk": return [["Inside", "Switch off and look inside", func(): s = {"stage": 3}; look()]]
+		if state == "look" and s.get("stage", 0) == 3 and Parts.disk() != "none": return [["Behind", "Look at the front again" if behind else "Look behind the board", func(): behind = not behind; look("The cable side. Tap a place to have a closer look." if behind else "Tap a place to have a closer look.")]]
+		return []
+
+	func _in_sight() -> Array: return f.places(s.stage).filter(func(q): return (q in ["diskpower", "diskdata"]) == behind)
+
 	func pressed(which: int) -> void:
 		match state:
 			"bios":
@@ -500,7 +529,7 @@ class Boot:
 	## A finished PC has to be opened first, so the scene goes back to the step before the panels went on.
 	func look(text := "It’s switched off, at the power supply too. Tap a place to have a closer look.") -> void:
 		if closed: g.open_up(s); return
-		state = "look"; s = s if not s.is_empty() else f.symptom(); g.power_to(0.0, 0.4); m.off(); m.display.flaw = 0.0; g.rush = 0.0; _dark(); f.standby.visible = false; _view(g.build.view(Vector3(3, 20, 0), 0.30, 0.16, 122)); say(text); g.buttons()
+		state = "look"; s = s if not s.is_empty() else f.symptom(); g.power_to(0.0, 0.4); m.off(); m.display.flaw = 0.0; g.rush = 0.0; _dark(); f.standby.visible = false; _view(g.build.view(Vector3(0, 17, -10), PI - 0.2, 0.12, 118) if behind else g.build.view(Vector3(3, 20, 0), 0.30, 0.16, 122)); say(text); g.buttons()
 
 	## A shop keeps known good parts to test with. A wrong guess costs a look, never money.
 	func _which_part() -> void:
@@ -508,6 +537,7 @@ class Boot:
 		g._label(v, 38, 500, Color("b9c7cc")).text = "You swap in a spare that surely works and see if the fault goes away. Look at the plugs first, they’re the usual cause."
 		var list := Screens._scroll(v)
 		for r in KINDS:
+			if r == "disk" and Parts.disk() == "none" or r == "roof" and Parts.of("roof").n == 0: continue
 			Catalog.head(g, Screens._card(g, list, r, false, func(): _swap(r)), r, Parts.pick[r], Parts.TITLES[r], "", Screens.PALE, 110)
 		Screens._button(g, v, "Back", "Back", false, func(): g.see(true); g.close_page())
 
@@ -563,7 +593,7 @@ class Boot:
 		elif state in ["bios", "desk"]: _click(m.hit(at))
 		elif state == "look":
 			var best := 150.0; var id := ""
-			for q in f.places(s.stage):
+			for q in _in_sight():
 				var d := at.distance_to(on_screen(_spot(q)))
 				if d < best: best = d; id = q
 			if id == "": g.nudge(); return
@@ -586,4 +616,4 @@ class Boot:
 		elif state == "ready": h.dots.append(on_screen(g.pc.global_transform * button))
 		elif state == "close" and place != "cooler": h.dots.append(on_screen(_spot(place)))
 		elif state == "look":
-			for q in f.places(s.stage): h.dots.append(on_screen(_spot(q)))
+			for q in _in_sight(): h.dots.append(on_screen(_spot(q)))

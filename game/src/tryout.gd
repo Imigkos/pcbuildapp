@@ -90,7 +90,8 @@ func _scene(q: String, where: String) -> void:
 			g._all_done(); if how == "on": g.use_pc()
 			for k in 70: for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
 		"hunt":
-			var id := how.split(":")[0]; var stop := how.split(":")[1]; g.start_hunt(); g.faults.made.clear(); g.faults.broken.clear()
+			var id := how.split(":")[0]; var stop := how.split(":")[1]; if id.begins_with("disk") or id.begins_with("roof"): Parts.pick.disk = "diskF" if OS.get_environment("HDD") != "" else "diskB"; Parts.pick.roof = "roofB"; Parts.apply(Parts.pick)
+			g.start_hunt(); g.faults.made.clear(); g.faults.broken.clear()
 			if id != "ok": g.faults.put(id.replace("-", "="))
 			g.start_at(g.step_of("First start")); g.act_i = 2; g._begin(); g._power_now(0.0); var b: Faults.Boot = g.act; b._press(); g._power_now(1.0 if b.s.stage > 1 else 0.0)
 			for k in 700:
@@ -102,6 +103,7 @@ func _scene(q: String, where: String) -> void:
 				g._power_now(0.0)
 				if stop != "look":
 					var at: String = b.f.places(b.s.stage).filter(b.f.wrong_at)[0]; b.place = at; b.state = "close"; g.want = b.f.looks.get(at, b.f.homes[at][2]).duplicate(); b.say(b.f.check_text(at)); g.buttons()
+					if at in ["diskpower", "diskdata"]: b.behind = true
 					if stop == "fix": b.pressed(0)
 			for k in 70:
 				for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
@@ -256,9 +258,10 @@ func _shopping() -> bool:
 
 func _hunt() -> void:
 	var n := 0
-	var list := ["mains", "main", "panel", "cpu", "ram0", "ram1", "gpu", "screen", "film", "cpufan", "rear", "fan0", "dir_rear", "dir0", "psu=dead", "psu=weak", "board=dead", "cpu=dead", "ram=dead", "ram=errors", "gpu=dead", "gpu=artifacts", "gpu=crash", "gpu=worn", "cooler=dry", "cooler=worn", "drive=dead", "drive=slow", "fan=worn", "panel:0", "panel:1", "panel:2", "panel:3", "screen:0", "cpufan:0"]; var part := OS.get_environment("FAULT").split("/") # 2/4 plays the second quarter of them
+	var list := ["mains", "main", "panel", "cpu", "ram0", "ram1", "gpu", "screen", "film", "cpufan", "rear", "fan0", "dir_rear", "dir0", "psu=dead", "psu=weak", "board=dead", "cpu=dead", "ram=dead", "ram=errors", "gpu=dead", "gpu=artifacts", "gpu=crash", "gpu=worn", "cooler=dry", "cooler=worn", "drive=dead", "drive=slow", "fan=worn", "panel:0", "panel:1", "panel:2", "panel:3", "screen:0", "cpufan:0", "disk=dead", "diskpower", "diskdata", "disksata", "roof=worn", "disk=dead@hdd", "diskpower@hdd", "diskdata@hdd"]; var plain := Parts.pick.duplicate(); var part := OS.get_environment("FAULT").split("/") # 2/4 plays the second quarter of them
 	for id: String in list.filter(func(q): return part.size() < 2 or list.find(q) % int(part[1]) == int(part[0]) - 1):
-		g.start_hunt(); g.faults.made.clear(); g.faults.broken.clear(); var name: String = id.split(":")[0]
+		var extra := id.begins_with("disk") or id.begins_with("roof"); var pick := plain.duplicate(); if extra: pick.disk = "diskF" if "@" in id else "diskB"; if not Parts.liquid(): pick.roof = "roofB"
+		Parts.apply(pick); g.start_hunt(); g.faults.made.clear(); g.faults.broken.clear(); var name: String = id.split(":")[0].split("@")[0]
 		if ":" in id and g.faults.acts[name].others.is_empty(): continue # a liquid cooler has its pump on those pins
 		g.faults.put(name); if ":" in id: g.faults.made[name] = int(id.split(":")[1])
 		elif name in ["panel", "screen", "cpufan"]: g.faults.made[name] = "out"
@@ -321,7 +324,7 @@ func _boot(b: Faults.Boot) -> bool:
 					await _wait(1)
 				if b.state == "bench": return _fail("the benchmark never ends")
 				if OS.get_environment("LOUD") != "": print("    benchmark: %s" % [f.bench])
-				if b.state == "score" and not f.broken.is_empty() and not f.broken.has("fan"): return _fail("the benchmark did not notice %s" % f.broken)
+				if b.state == "score" and not f.broken.is_empty() and not f.broken.has("fan") or b.state == "score" and (f.no_disk() or f.rattles()): return _fail("the benchmark did not notice %s" % f.broken)
 				if b.state == "failed" and f.made.is_empty() and f.broken.is_empty(): return _fail("a healthy PC failed: %s" % b.s.see)
 			"score": b.pressed(0); return true
 			"look":
@@ -339,6 +342,9 @@ func _boot(b: Faults.Boot) -> bool:
 				var id: String = bad[0]
 				if not fine: # a place that is all right, once
 					fine = true; var good := all.filter(func(q): return not f.wrong_at(q)); if not good.is_empty(): id = good[0]
+				if not id in b._in_sight():
+					if not _press("Behind"): return false
+					await _settle()
 				await _tap(_in_reach(b, b._spot(id), id))
 				if b.place != id: return _fail("tapped %s and got %s" % [id, b.place])
 			"close":

@@ -27,6 +27,8 @@ Four threads work at the same time. Each one owns its files and only adds short 
 - `cooler`: `dry` (old paste), `worn` (its fan barely turns)
 - `drive`: `dead` (no system found), `slow`
 - `fan`: `worn` (rattles, moves no air)
+- `disk`: `dead` (the PC starts, the second drive is missing on the desktop and in This PC). A loose plug looks the same: `made` has `diskpower`, `diskdata` or `disksata` = `out`
+- `roof`: `worn` (one roof fan stands still and rattles)
 
 **How a PC behaves**: `Perf.of(pick, made, broken)`. The monitor shows these numbers and never works out its own, so clients, benchmark and parts list always agree.
 

@@ -31,7 +31,7 @@ static func of(pick: Dictionary, made := {}, broken := {}) -> Dictionary:
 	o.score = roundi(1.0 / (0.25 / maxf(o.cpu_score, 1.0) + 0.75 / maxf(o.gpu_score, 1.0))) if o.gpu_score > 0 else roundi(o.cpu_score * 0.12)
 	o.fps = roundi(1.0 / pow(pow(130.0 / maxf(o.gpu_score, 1.0), 4.0) + pow(80.0 / maxf(o.cpu_score, 1.0), 4.0), 0.25))
 	o.watts = roundi(cpu_w * 0.9 + gpu_w + 60.0); o.supply = int(q.psu.get("w", 500))
-	o.noise = _noise(fans[1], [q.cooler.get("noise", 4.0) + (3.0 if broken.get("cooler") == "worn" else 0.0), gpu_w / 45.0 + (4.0 if broken.get("gpu") == "worn" and not igpu else 0.0)] + ([10.0] if broken.get("fan") == "worn" else []))
+	o.noise = _noise(fans[1], [q.cooler.get("noise", 4.0) + (3.0 if broken.get("cooler") == "worn" else 0.0), gpu_w / 45.0 + (4.0 if broken.get("gpu") == "worn" and not igpu else 0.0)] + ([10.0] if broken.get("fan") == "worn" or broken.get("roof") == "worn" else []))
 	if hot: o.stop = "heat"; o.stop_at = clampf(26.0 - (o.cpu_c - 118.0) * 0.12, 5.0, 26.0)
 	elif o.watts > o.supply or broken.get("psu") == "weak": o.stop = "power"; o.stop_at = 9.0
 	elif not igpu and broken.get("gpu") in ["crash", "artifacts"]: o.stop = "black"; o.stop_at = 14.0
@@ -62,5 +62,6 @@ static func _fans(pick: Dictionary, made: Dictionary, broken: Dictionary) -> Arr
 	var roof: Dictionary = Parts.LIST["roof"].get(pick.get("roof", ""), {}) # they only help warm air out, so they do a bit less
 	if roof.get("n", 0) > 0:
 		var up: Dictionary = Parts.LIST["fan"][roof.like]; good += roof.n * 0.6 * up.air / 50.0
-		for i in roof.n: turning.append(up.noise)
+		if broken.get("roof") == "worn": good -= 0.6 * up.air / 50.0 # one of them stands still and rattles
+		for i in roof.n - (1 if broken.get("roof") == "worn" else 0): turning.append(up.noise)
 	return [clampf(0.35 + good * 0.2 * float(box.get("open", 1.0)), 0.35, 1.7), turning]

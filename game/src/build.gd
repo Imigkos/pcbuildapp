@@ -292,7 +292,6 @@ func setup(game: Node3D) -> void:
 			])
 		st.call("Connect the drive to the board", "Some boards switch a SATA port off while an M.2 slot is in use. The manual says which one.", view(Vector3(6.0, 16.6, -7), 0.2, 0.3, 36), [
 			plug("disksata", "The data cable’s other end goes into a SATA port, at the board’s edge.", Transform3D(M.EDGE, M.SATA), {"aside": Vector2(0.70, 0.62), "heavy": 0.2})])
-		for s in steps.slice(-2): for a in s.acts: a.set_meta("firm", true)
 	st.call("Fit the back fan", "Look for the small arrow on the fan’s frame. It shows which way the air goes.", view(Vector3(-6, 25, 2), 0.42, 0.10, 92), [
 		place("rearfan", "This one goes at the back and has to blow the warm air out. Tap the fan to turn it, then drag it to the opening.", move(-19.2, 29.4, 1.8, turned), Vector3(1.0, 0, 17), _with(fan_more, {"turns": 1})),
 		_fill(turn(fs, "Fasten it with its four screws.", {"speed": 1.8}), {"view": view(Vector3(-21, 28, 1), -1.3, 0.1, 66)}, {})])
