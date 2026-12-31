@@ -45,7 +45,11 @@ func _part(role: String) -> Node3D:
 		"board": o.add_child(M.board())
 		"ram":
 			for i in 2: var s := M.ram(); s.position = Vector3(-i * 2.2, i * 1.6, 0); o.add_child(s)
-		"cooler": o.add_child(M.cooler())
+		"cooler":
+			o.add_child(M.cooler())
+			if Parts.liquid(): # with its radiator beside it, joined by the hoses
+				var r := M.radiator(); r.transform = Transform3D(Basis(Vector3(0.6, 0.8, 0), Vector3(-0.8, 0.6, 0), Vector3(0, 0, 1)), Vector3(-9, 7, 6.5)); o.add_child(r)
+				for q in M.hose_ends(): var a: Vector3 = r.transform * ((q[0] as Vector3) - M.rad_at()); var b: Vector3 = q[1]; o.add_child(Kit.new().add(Mat.RUBBER, Kit.tube([b, b + Vector3(3, 0.5, 0.2), (a + b) / 2 + Vector3(5, -2, -2), a + Vector3(2.4, -1.8, -0.5), a], 0.55, 10)).done())
 		"gpu": o.add_child(M.gpu())
 		"psu": o.add_child(M.psu())
 		"case":

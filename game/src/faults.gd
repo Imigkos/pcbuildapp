@@ -24,7 +24,7 @@ func setup(game: Node3D) -> void:
 	for s in b.steps:
 		for a in s.acts:
 			var id := _id_of(a, b)
-			if id == "" or acts.has(id): continue
+			if id == "" or acts.has(id) or a.has_meta("firm"): continue
 			acts[id] = a; a.set_meta("slip", id)
 			var v: Dictionary = a.view if not a.view.is_empty() else s.view
 			if a is Acts.Place: homes[id] = [a.node.get_parent(), a.to.origin, v]
@@ -117,7 +117,7 @@ func show_state(id: String) -> void:
 func still() -> void:
 	edge.visible = made.has("film") and g.build.p.cooler.visible
 	var b: Build = g.build; var off := []
-	for q in b.p.cooler.find_children("Spin", "", true, false): q.set_meta("off", made.get("cpufan") is String)
+	for q in b.p.get("rad", b.p.cooler).find_children("Spin", "", true, false): q.set_meta("off", made.get("cpufan") is String)
 	b.p.rearfan.get_node("Spin").set_meta("off", made.has("rear"))
 	for i in 3:
 		if b.p.has("ff%d" % i): b.p["ff%d" % i].get_node("Spin").set_meta("off", made.has("fan%d" % i) or (i == 2 and not acts.has("fan2") and made.has("fan1")))
@@ -229,7 +229,7 @@ func plant(last: String) -> String:
 
 func put(id: String) -> void:
 	made[id] = "loose%d" % (randi() % 2) if id.begins_with("ram") else "on" if id == "film" else "back" if id.begins_with("dir") else "out"
-	if id in ["panel", "screen", "cpufan"] and randf() < 0.7: made[id] = randi() % (acts[id].others.size() if id != "panel" else 3)
+	if id in ["panel", "screen", "cpufan"] and not acts[id].others.is_empty() and randf() < 0.7: made[id] = randi() % (acts[id].others.size() if id != "panel" else 3)
 
 
 # ---------- first start ----------

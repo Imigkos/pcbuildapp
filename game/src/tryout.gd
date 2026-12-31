@@ -43,6 +43,8 @@ func _pictures(where: String) -> void:
 			var a = g.act; a.finish(); g.act_i += 1; g._begin()
 		for k in 70: # lets parts and cables come to rest without drawing
 			for id in g.build.c: if g.build.c[id].visible: g.build.c[id]._process(0.0167)
+			g.build.follow()
+			for h in g.build.hoses: h._process(0.0167)
 			if g.act and not g.act is Acts.Show: g.act.tick(0.016)
 		if g.act is Acts.Show: g.act.tick(g.act.secs * 0.5)
 		if OS.get_environment("HELD") != "": _hold_half()
@@ -73,6 +75,8 @@ func _scene(q: String, where: String) -> void:
 			Parts.apply(Parts.samples()[int(how)]); g._reset_parts(); g.front_page(); g.look = g.want.duplicate()
 			for k in 90:
 				for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
+				g.build.follow()
+				for h in g.build.hoses: h._process(0.0167)
 		"shop": Screens.shop(g, Parts.pick.duplicate())
 		"check": var p := Parts.pick.duplicate(); p["case"] = how; p.cooler = "twin"; p.cpu = "cpuC"; Screens.shop(g, p, true)
 		"options": # options=gpu or options=gpu:gpuB, which opens that one
@@ -152,7 +156,7 @@ func _play() -> void:
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED; get_window().size = Vector2i(1080, 2340)
 	await _wait(2); var began := Time.get_ticks_msec()
 	if not _rules() or not await _shopping(): return
-	Parts.apply(Parts.samples()[int(OS.get_environment("PART"))]); g.faults.made = {}; g.practice = OS.get_environment("PRACTICE") != ""
+	Parts.apply(Parts.samples()[int(OS.get_environment("PART"))]); g.faults.made = {}; g.practice = OS.get_environment("PRACTICE") != ""; g._reset_parts()
 	if OS.get_environment("FAULT") != "": await _hunt(); return
 	g.missed = {}; g.start_at(int(OS.get_environment("FROM"))); var skipping := OS.get_environment("SKIP") != ""; var asked := 0; var skipped := 0
 	while not g.finished:
@@ -231,6 +235,7 @@ func _hunt() -> void:
 	var n := 0
 	for id in ["mains", "main", "panel", "cpu", "ram0", "ram1", "gpu", "screen", "film", "cpufan", "rear", "fan0", "dir_rear", "dir0", "panel:0", "panel:1", "panel:2", "panel:3", "screen:0", "cpufan:0"]:
 		g.start_hunt(); g.faults.made.clear(); var name: String = id.split(":")[0]
+		if ":" in id and g.faults.acts[name].others.is_empty(): continue # a liquid cooler has its pump on those pins
 		g.faults.put(name); if ":" in id: g.faults.made[name] = int(id.split(":")[1])
 		elif name in ["panel", "screen", "cpufan"]: g.faults.made[name] = "out"
 		g.start_at(g.step_of("First start")); g.act_i = 2; g._begin()

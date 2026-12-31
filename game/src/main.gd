@@ -343,8 +343,9 @@ func lay_solids(card: bool) -> void:
 		AABB(Vector3(Models.X1 - 3.6, -10, -20), Vector3(10, 60, 40)), {"tower": AABB(Vector3(-12.6, 20.3, -9), Vector3(9.9, 12.6, 17)), "twin": AABB(Vector3(-17.4, 20.3, -4), Vector3(16.6, 12.6, 13)), "low": AABB(Vector3(-14.2, 21.8, -8), Vector3(10.4, 9.6, 6.5)), "liquid": AABB(Vector3(-12.8, 22.8, -8), Vector3(7.6, 7.6, 5.4))}[Parts.shape()], AABB(Vector3(-1.1, 19.4, -9), Vector3(3.5, 14.4, 5.0)),
 	]
 	if card: list.append(AABB(Models.GPU_AT + Vector3(-2, -Models.GPU_DEEP - 0.3, 0), Vector3(Models.GPU_LEN + 2.4, Models.GPU_DEEP + 0.9, 13.2)))
+	if Parts.liquid(): list.append(AABB(Models.rad_at() + Vector3(-Models.rad_len() / 2, -3.9, -6), Vector3(Models.rad_len(), 5.2, 12)))
 	for k in build.c:
-		if not k in ["cpufan", "screen", "mains"]: build.c[k].solids = list
+		if not k in ["cpufan", "pump", "screen", "mains"]: build.c[k].solids = list
 
 var _fade: Tween
 func _power_now(v: float) -> void:
@@ -523,6 +524,7 @@ func _process(dt: float) -> void:
 	for k in look: look[k] = look[k].lerp(want[k], f) if look[k] is Vector3 else lerpf(look[k], want[k], f)
 	kick = kick.lerp(Vector3.ZERO, 1.0 - exp(-dt * 14.0))
 	cam.transform = _pose(look); cam.position += kick; cam.v_offset = look.dist * SHIFT
+	build.follow()
 	if act:
 		act.tick(dt)
 		if act.done and _wait <= 0.0: _wait = 0.12 if act is Acts.Show else 0.34

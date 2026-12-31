@@ -5,7 +5,7 @@ A game that teaches you to build a real PC. You build a complete PC by hand in 2
 **Try it:** open the [Phone test download](https://github.com/Imigkos/pcbuildapp/releases/tag/phone-test) on an Android phone and tap `pc-bench.apk`.
 
 - `game/` is the Godot 4.8 project. Every model is made in code (`game/src/models.gd`); one unit is one centimetre.
-- The steps are data in `game/src/build.gd`. The kinds of hand movement they use (place, plug, screw, peel and so on) are in `game/src/acts.gd`.
+- With a liquid cooler the radiator, pump and hoses come after the cables. The steps are data in `game/src/build.gd`. The kinds of hand movement they use (place, plug, screw, peel and so on) are in `game/src/acts.gd`.
 - `game/src/parts.gd` lists the parts you can choose and the rules for what fits. It sets the measures that `models.gd` and `build.gd` use.
 - `game/src/faults.gd` holds the mistakes a player may make, what the PC does because of them, and how each is found and fixed. `game/src/screens.gd` has the full pages.
 - `game/src/catalog.gd` is the list of parts with a picture, the price and details on a tap. Its pictures are one sheet, `game/assets/icons.webp`, taken from the real models. After changing parts or models, draw it again: `ICONS=/some/folder godot --path game`, then copy `icons.webp` to `game/assets` and `icons.json` to `game/data`.
