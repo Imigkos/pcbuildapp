@@ -201,8 +201,9 @@ func verdict(o: Dictionary) -> Dictionary:
 		"blue": return {"stage": 3, "see": "A stop screen. Its code is MEMORY_MANAGEMENT.", "means": "The code names the memory. If it comes back at other moments too, a stick is bad. For real you’d test one stick at a time."}
 		"black": return {"stage": 3, "see": "Coloured blocks all over the picture, then no signal. The PC itself is still running." if broken.get("gpu") == "artifacts" else "The picture froze, then no signal. The PC itself is still running.", "means": "The PC runs on without a picture, and heat and power were fine. The graphics card itself is failing."}
 	if o.get("igpu", false): return {"stage": 3, "see": "It finished, but at %d frames per second. The graphics card did nothing." % o.fps, "means": "The picture comes from the small graphics built into the processor. The monitor hangs on the board and not on the card."}
-	if o.slowed and o.gpu_c > 90: return {"stage": 3, "see": "It finished, but the graphics card reached %d °C, slowed down and got loud." % o.gpu_c, "means": "A healthy card stays well below 90 °C. Look at the card’s own fans while it runs." if broken.get("gpu") == "worn" else "The card gets no cool air. Look at the case fans: do they all turn, and which way do they blow?"}
-	if o.slowed: return {"stage": 3, "see": "It finished, but the processor got too hot and slowed itself down.", "means": "Its heat isn’t getting away fast enough. Look under the cooler, at its fan and at the case fans. A cooler can also be too small for its processor."}
+	var well := Perf.of(Parts.pick) # what the same parts do with nothing wrong
+	if o.slowed and o.gpu_c > maxi(well.gpu_c + 4, 90): return {"stage": 3, "see": "It finished, but the graphics card reached %d °C, slowed down and got loud." % o.gpu_c, "means": "A healthy card stays well below 90 °C. Look at the card’s own fans while it runs." if broken.get("gpu") == "worn" else "The card gets no cool air. Look at the case fans: do they all turn, and which way do they blow?"}
+	if o.cpu_c > well.cpu_c + 9 or o.score < well.score * 0.96: return {"stage": 3, "see": "It finished, but the processor got too hot and slowed itself down." if o.slowed else "It finished, but the processor reached %d °C. With this cooler it should stay near %d °C." % [o.cpu_c, well.cpu_c], "means": "Its heat isn’t getting away fast enough. Look under the cooler, at its fan and at the case fans."}
 	if broken.get("drive") == "slow": return {"stage": 3, "see": "The speed is fine, but it took very long to start, and there’s a warning about the drive.", "means": "A drive that reports errors is about to die. Copy the files off it, then replace it."}
 	if made.has("cpufan"): return {"stage": 3, "see": "The speed is right, but the board warned about the processor’s fan, and that fan roars all the time.", "means": "The fan turns, only the board can’t see or control it. Its plug sits on the wrong header."}
 	if broken.get("fan") == "worn": return {"stage": 3, "see": "The speed is right, but something in the case rattles, and it’s warmer in there than it should be.", "means": "A rattle that comes with the fans is a worn bearing. One case fan stands still, though its plug is in."}
@@ -421,7 +422,7 @@ class Boot:
 		s = f.verdict(result); g.rush = 0.15; if aside: _flip()
 		_report(s.is_empty()); m.show_page("score", result); g.sfx.play("start")
 		if s.is_empty():
-			state = "score"; say("It finished, and heat and speed are what these parts should reach. This PC is fine." if fast else "It finished. The memory still runs at its slow speed, which costs a few points. The BIOS can change that."); g.buttons()
+			state = "score"; say("Nothing is broken, but these parts are at their limit: they get so hot that they slow down a little. A stronger cooler or more fans would help." if result.slowed else "It finished, and heat and speed are what these parts should reach. This PC is fine." if fast else "It finished. The memory still runs at its slow speed, which costs a few points. The BIOS can change that."); g.buttons()
 		else: _failed()
 
 	func _failed() -> void:
@@ -496,8 +497,7 @@ class Boot:
 		g._label(v, 38, 500, Color("b9c7cc")).text = "You swap in a spare that surely works and see if the fault goes away. Look at the plugs first, they’re the usual cause."
 		var list := Screens._scroll(v)
 		for r in KINDS:
-			if not Parts.LIST.has(r) and r != "drive": continue
-			Screens._row(g, list, r, Parts.TITLES.get(r, "Drive" if r == "drive" else r), Models.full(r), "", "", Screens.GREY, false, func(): _swap(r))
+			Catalog.head(g, Screens._card(g, list, r, false, func(): _swap(r)), r, Parts.pick[r], Parts.TITLES[r], "", Screens.PALE, 110)
 		Screens._button(g, v, "Back", "Back", false, func(): g.see(true); g.close_page())
 
 	func _swap(role: String) -> void:
