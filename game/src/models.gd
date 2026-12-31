@@ -50,8 +50,8 @@ static func low(y: float) -> float: return y + (Y0 + 5.2) * clampf(1.0 - y / 14.
 static func mounts() -> Array[Vector2]: return MOUNTS if Parts.own_plate() else MOUNTS_BARE
 ## Middles of the front fans, from the top down.
 static func front_fans() -> Array:
-	var o := []; var n: int = Parts.of("case").front; var top := 34.7 if n == 3 else 32.6
-	for i in n: o.append(Vector3(X1 - 2.1, top - i * FAN_STEP, 0))
+	var o := []; var n := Parts.fronts(Parts.pick); var wide := fan_mm() == 140; var top: float = (34.4 if n == 3 else 33.4) if wide else [28.0, 32.6, 34.7][n - 1]
+	for i in n: o.append(Vector3(X1 - 0.9 - fan_deep() / 2, top - i * (14.1 if wide else FAN_STEP), 0))
 	return o
 
 
@@ -142,12 +142,20 @@ static func at(x: float, y: float, z: float, rx := 0.0, ry := 0.0, rz := 0.0) ->
 # ---------- fan ----------
 static var _fan := {}
 
+## The chosen case fans: how wide the front ones are, how deep, and how far their screws sit from the middle.
+static func fan_mm() -> int: return Parts.of("fan").get("size", 120)
+static func fan_deep() -> float: return 1.5 if Parts.of("fan").get("slim", false) else 2.4
+static func fan_hole() -> float: return 6.2 if fan_mm() == 140 else 5.25
+## The one at the back is always 120 mm.
+static func rear_fan() -> Node3D: var q: Dictionary = Parts.of("fan").duplicate(); q.erase("size"); return fan(q)
+
 ## Case fan. Air moves along +z. Returns the fan; its blades are the child called Spin.
 ## how: frame, blade and hub colours, and lit. Without it, the case fans that were chosen.
 static func fan(how := {}, maker := "") -> Node3D:
 	if how.is_empty(): how = Parts.of("fan")
 	if maker == "": maker = name_of("fan")[0]
-	var key := "%s" % [[how.frame, how.blade, how.hub, how.lit]]; var frame := Kit.mat(how.frame, 0.55, 0.0, Kit.PLASTIC); var hub := Kit.mat(how.hub, 0.42, 0.0, Kit.PLASTIC)
+	var look: String = how.get("look", "ring") if how.lit else ""
+	var key := "%s" % [[how.frame, how.blade, how.hub, look]]; var frame := Kit.mat(how.frame, 0.55, 0.0, Kit.PLASTIC); var hub := Kit.mat(how.hub, 0.42, 0.0, Kit.PLASTIC)
 	if not _fan.has(key):
 		var k := Kit.new()
 		var holes := [Kit.circle(0, 0, 5.72, 48)]
@@ -169,22 +177,32 @@ static func fan(how := {}, maker := "") -> Node3D:
 		k.add(Mat.RUBBER, Kit.tube([Vector3(1.7, 0.9, 1.12), Vector3(3.6, 2.2, 1.25), Vector3(5.4, 3.4, 1.2), Vector3(5.98, 3.7, 0.3)], 0.1, 6))
 		fan_arrow(k)
 		var r := Kit.new(); var hush: int = how.get("noise", 5)
-		r.add(Kit.mat(how.blade, 0.3), Kit.blades(7 if hush < 3 else 11 if hush > 7 else 9, 1.85, 5.5, 1.5, 0.5))
+		var vanes := Kit.blades(7 if hush < 3 else 11 if hush > 7 else 9, 1.85, 5.5, 1.5, 0.5)
+		if look != "blades": r.add(Kit.mat(how.blade, 0.3), vanes)
 		r.cyl(Mat.BLACK if how.frame != 0xe4e2dc else frame, 1.95, 1.4, 0, 0, -0.1, "z", 44, -1, 0.14).cyl(Mat.TIN, 1.25, 0.05, 0, 0, -0.81, "z", 40).cyl(hub, 1.08, 0.06, 0, 0, -0.82, "z", 40)
 		var ring := Kit.new()
-		for e in [-1, 1]: (ring if how.lit else k).add(Mat.CREAM if how.lit else frame, Kit.torus(5.8, 0.15, 64 if how.lit else 32, 8 if how.lit else 4), at(0, 0, e * 1.26))
+		match look:
+			"blades": ring.add(Mat.CREAM, vanes)
+			"frame": # a square of light on both faces
+				for e in [-1, 1]:
+					for a in [-1, 1]: ring.box(Mat.CREAM, 10.4, 0.22, 0.12, 0, a * 5.72, e * 1.24).box(Mat.CREAM, 0.22, 10.4, 0.12, a * 5.72, 0, e * 1.24)
+			"mirror": # rings that get smaller, as in two mirrors that face each other
+				for i in 3: ring.add(Mat.CREAM, Kit.torus(1.86 - i * 0.3, 0.05, 40, 5), at(0, 0, -0.86))
+		for e in ([-1, 1] if look in ["", "ring", "mirror"] else []): (ring if how.lit else k).add(Mat.CREAM if how.lit else frame, Kit.torus(5.8, 0.15, 64 if how.lit else 32, 8 if how.lit else 4), at(0, 0, e * 1.26))
 		_fan[key] = [k.mesh(), r.mesh()]
-		if how.lit: _fan[key].append(ring.mesh()); _fan[key].append(halo(5.8, 1.7, Transform3D.IDENTITY).mesh)
+		if how.lit: _fan[key].append(ring.mesh()); _fan[key].append(halo(5.8 if look != "blades" else 3.7, 1.7, Transform3D.IDENTITY).mesh)
 	var m: Array = _fan[key]; var g := Node3D.new()
 	g.add_child(Kit.node(m[0], Kit.solid_material()))
 	var spin := Node3D.new(); spin.name = "Spin"
 	spin.add_child(Kit.node(m[1], Kit.solid_material(), false))
-	spin.add_child(text(maker, 0.42, Color(0.98, 0.95, 0.9) if Color(how.hub * 256 + 255).get_luminance() < 0.6 else Color(0.16, 0.18, 0.2), at(0, 0, -0.87, 0, PI, 0)))
+	if look != "mirror": spin.add_child(text(maker, 0.42, Color(0.98, 0.95, 0.9) if Color(how.hub * 256 + 255).get_luminance() < 0.6 else Color(0.16, 0.18, 0.2), at(0, 0, -0.87, 0, PI, 0)))
 	g.add_child(spin)
 	if how.lit:
-		g.add_child(Kit.node(m[2], glow(), false))
+		(spin if look == "blades" else g).add_child(Kit.node(m[2], glow(), false))
 		for e in [-1, 1]:
 			var hn := Kit.node(m[3], _halo, false); hn.position.z = e * 1.42; hn.visible = false; hn.add_to_group("halo"); g.add_child(hn)
+	var big := Basis.from_scale(Vector3(1, 1, 0.625 if how.get("slim", false) else 1.0) * Vector3(1.165, 1.165, 1.0) if how.get("size", 120) == 140 else Vector3(1, 1, 0.625 if how.get("slim", false) else 1.0))
+	for q: Node3D in g.get_children(): q.transform = Transform3D(big) * q.transform
 	return g
 
 
@@ -200,6 +218,7 @@ static func cooler_fan() -> Node3D:
 	match q.skin:
 		"black": return fan({"frame": 0x16191b, "blade": 0x1f2427, "hub": 0x343b40, "lit": q.lit}, maker)
 		"white": return fan({"frame": 0xe4e2dc, "blade": 0xf0eee8, "hub": 0xb9bdbd, "lit": q.lit}, maker)
+	if q.get("style", "") == "round": return fan({"frame": 0x16191b, "blade": 0x1f2427, "hub": 0x9aa3a6, "lit": false, "noise": 9}, maker)
 	return fan({"frame": 0x1e2326, "blade": 0x2b3236, "hub": 0xf0552f, "lit": q.lit}, maker)
 
 
@@ -469,25 +488,33 @@ static func ram() -> Node3D:
 	if _ram.is_empty():
 		var how := Parts.of("ram"); var top: float = clampf(how.mm / 10.0 - 0.35, 2.9, 4.05); var skin := Kit.mat(how.skin, 0.42, 0.6 if how.skin != 0xe4e2dc else 0.0, Kit.BRUSHED); var hue := Color(how.skin * 256 + 255).get_luminance() > 0.4
 		if not how.lit: top = maxf(top, 3.3) + 0.1
-		var k := Kit.new(); k.box(Mat.PCB, 0.14, 13.3, 3.2, 0, 0, 1.75)
+		var style: String = how.get("style", "")
+		var k := Kit.new(); k.box(Mat.PCB if style != "bare" else skin, 0.14, 13.3, 3.2, 0, 0, 1.75)
 		for i in 46:
 			var y := -6.1 + i * 0.27
 			if absf(y - 0.5) > 0.2:
 				for e in [-1, 1]: k.box(Mat.GOLD, 0.02, 0.16, 0.3, e * 0.08, y, 0.3)
-		for e in [-1, 1]:
+		if style == "bare": # chips and a sticker, nothing else
+			for e in [-1, 1]:
+				for i in 8: k.box(Mat.CHIP, 0.12, 1.1, 1.3, e * 0.12, -5.6 + i * 1.6, 1.6, 0.02)
+			for i in 7: k.box(Mat.TIN, 0.1, 0.24, 0.12, 0.1, -4.8 + i * 1.6, 0.75)
+			for e in [-1, 1]: k.box(Kit.mat(0xe9e6dc, 0.6), 0.02, 5.6, 1.1, e * 0.2, 1.4, 1.6)
+		if style == "fins": # tall teeth along the top
+			for i in 12: k.box(skin, 0.5, 0.62, 0.7, 0, -5.9 + i * 1.07, top - 0.05, 0.06)
+		for e in ([-1, 1] if style != "bare" else []):
 			var hs := PackedVector2Array([Vector2(-6.6, 0.75), Vector2(6.6, 0.75), Vector2(6.6, top - 0.5), Vector2(5.4, top), Vector2(1.6, top), Vector2(0.9, top - 0.4), Vector2(-0.9, top - 0.4), Vector2(-1.6, top), Vector2(-5.4, top), Vector2(-6.6, top - 0.5)])
 			var b := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)) if e > 0 else Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0))
 			k.add(skin, Kit.plate(hs, [], 0.2, 0.05), Transform3D(b, Vector3(e * 0.18, 0, 0)))
 			for i in 6: k.box(Mat.HOLE, 0.02, 0.14, 1.7, e * 0.385, -6.0 + i * 0.36, 2.2)
 			k.box(Mat.CORAL if not hue else Mat.GUNMETAL, 0.02, 4.8, 0.1, e * 0.385, 3.6, 1.15)
-		var s := Kit.new(); s.box(Mat.CREAM, 0.34, 12.6, 0.7, 0, 0, top, 0.14)
-		_ram = [k.mesh(), s.mesh(), top, hue]
+		var s := Kit.new(); s.box(Mat.CREAM, 0.34, 12.6, 0.7 if style != "fins" else 0.4, 0, 0, top if style != "fins" else top - 0.15, 0.14)
+		_ram = [k.mesh(), s.mesh(), top, hue or style == "bare"]
 	var g := Node3D.new()
 	g.add_child(Kit.node(_ram[0], Kit.solid_material())); 
 	if Parts.of("ram").lit: g.add_child(Kit.node(_ram[1], glow(), false)); g.add_child(halo(0.3, 1.3, at(0, 0, _ram[2] + 0.45, 0, 0, PI / 2), 12.0))
 	for e in [-1, 1]:
 		var b := Basis(Vector3(0, e, 0), Vector3(0, 0, 1), Vector3(e, 0, 0))
-		g.add_child(text(name_of("ram")[0], 0.8, Color(0.95, 0.94, 0.9) if not _ram[3] else Color(0.2, 0.23, 0.25), Transform3D(b, Vector3(e * 0.4, 1.4, 2.4))))
+		g.add_child(text(name_of("ram")[0], 0.8, Color(0.95, 0.94, 0.9) if not _ram[3] else Color(0.2, 0.23, 0.25), Transform3D(b, Vector3(e * 0.4, 1.4, 2.4) if Parts.of("ram").get("style", "") != "bare" else Vector3(e * 0.23, 1.4, 1.6))))
 	return g
 
 
@@ -501,11 +528,12 @@ static func _cooler() -> Node3D:
 		k.box(Mat.STEEL, 0.9, 15.2, 0.22, e * 2.8, 0, 1.15, 0.1)
 		for y in [-7.1, 7.1]:
 			k.cyl(Mat.TIN, 0.7, 0.12, e * 2.8, y, 1.3, "z", 28, -1, 0.04)
-	if kind == "low": _low_cooler(g, k); return g
+	if kind == "low": (_round_cooler if Parts.of("cooler").get("style", "") == "round" else _low_cooler).call(g, k); return g
 	if kind == "liquid": _pump(g, k); return g
 	var tower := _tower(38); var ink := Color(0.93, 0.92, 0.88) if Parts.of("cooler").skin != "white" else Color(0.25, 0.29, 0.31); var f := cooler_fan()
 	if kind == "tower":
 		k.add_part(tower, Transform3D.IDENTITY); f.transform = at(4.75, 0, 9.2, 0, -PI / 2, 0)
+		if Parts.of("cooler").get("both", false): var f2 := cooler_fan(); f2.transform = at(-4.75, 0, 9.2, 0, -PI / 2, 0); g.add_child(f2)
 		g.add_child(text(name_of("cooler")[0], 1.25, ink, at(0, 0, 15.0, 0, 0, PI / 2)))
 	else: # two towers with the fan between them
 		for e in [-1, 1]:
@@ -523,6 +551,7 @@ static func _tone() -> Array:
 	match Parts.of("cooler").skin:
 		"black": var m := Kit.mat(0x2a2e31, 0.42, 0.6); return [m, m, Kit.mat(0x1b1e20, 0.4, 0.7, Kit.BRUSHED)]
 		"white": var m := Kit.mat(0xe6e4de, 0.5, 0.0); return [m, m, m]
+		"copper": return [Mat.COPPER, Mat.COPPER, Kit.mat(0xa8683f, 0.34, 0.9, Kit.BRUSHED)]
 	return [Mat.FIN, Mat.COPPER, Mat.ANOD]
 
 
@@ -550,6 +579,15 @@ static func _tower(count: int) -> Kit:
 	for e in [-1, 1]:
 		k.add(Mat.TIN, Kit.tube([Vector3(6.1, e * 5.25, 3.9), Vector3(6.15, e * 5.7, 4.6), Vector3(6.1, e * 6.1, 6), Vector3(2.6, e * 6.16, 7.2), Vector3(2.3, e * 6.16, 9.2), Vector3(2.6, e * 6.16, 11.2), Vector3(6.1, e * 6.1, 12.4), Vector3(6.15, e * 5.7, 13.8), Vector3(6.1, e * 5.25, 14.5)], 0.07, 6))
 	return k
+
+
+## The round kind that comes in the box: a copper core, fins around it like rays, and a fan on top.
+static func _round_cooler(g: Node3D, k: Kit) -> void:
+	k.cyl(Mat.COPPER, 1.5, 2.6, 0, 0, 2.4, "z", 28)
+	for i in 40: var a := i * TAU / 40; k.add(Mat.FIN, Kit.rbox(2.9, 0.07, 2.4), at(cos(a) * 2.9, sin(a) * 2.9, 2.6, 0, 0, a))
+	k.cyl(Mat.BLACK, 1.45, 0.1, 0, 0, 3.75, "z", 24)
+	for i in 4: var a := i * PI / 2 + PI / 4; k.add(Mat.BLACK, Kit.rbox(0.7, 0.5, 2.6, 0.1), at(cos(a) * 4.5, sin(a) * 4.5, 2.7, 0, 0, a))
+	var f := cooler_fan(); f.transform = Transform3D(Basis(Vector3(1, 0, 0), PI) * Basis.from_scale(Vector3(0.74, 0.74, 0.8)), Vector3(0, 0, 4.9)); g.add_child(f); g.add_child(k.done())
 
 
 static func _low_cooler(g: Node3D, k: Kit) -> void:
@@ -583,7 +621,9 @@ static func _pump(g: Node3D, k: Kit) -> void:
 		k.box(Mat.STEEL, 1.6, 0.8, 0.22, e * 2.4, 3.6, 1.2, 0.05).box(Mat.STEEL, 1.6, 0.8, 0.22, e * 2.4, -3.6, 1.2, 0.05)
 	g.add_child(k.done())
 	if q.lit: g.add_child(Kit.new().add(Mat.CREAM, Kit.torus(3.0, 0.13, 48, 6), at(0, 0, 4.72)).done_with(glow())); g.add_child(halo(3.0, 1.2, at(0, 0, 4.9)))
-	g.add_child(text(name_of("cooler")[0], 0.72, Color(0.93, 0.92, 0.88), at(0, 0, 4.77)))
+	if q.get("face", false): # a small screen
+		g.add_child(text("38°", 2.0, Color(0.72, 0.9, 1.0), at(0, 0.25, 4.77))); g.add_child(text("water", 0.6, Color(0.55, 0.68, 0.74), at(0, -1.35, 4.77)))
+	else: g.add_child(text(name_of("cooler")[0], 0.72, Color(0.93, 0.92, 0.88), at(0, 0, 4.77)))
 
 
 ## Radiator with its fans underneath, blowing up through it. Its origin is the middle of the radiator.
@@ -631,13 +671,15 @@ static func _pc_case() -> Node3D:
 	k.box(Mat.SHELL, W, 0.6, D, cx, Y0 + 0.3, cz, 0.2)
 	for z in [Z0 + 1, Z1 - 1.1]: k.box(Mat.SHELL, W, 0.9, 2.2, cx, Y1 - 0.45, z, 0.35)
 	for x in [X0 + 1.2, X1 - 1.2]: k.box(Mat.SHELL, 2.4, 0.9, D, x, Y1 - 0.45, cz, 0.35)
-	k.box(Mat.MESH, W - 4.4, 0.1, D - 3.8, cx, Y1 - 0.75, cz)
-	for i in int((W - 4.3) / 1.545): k.box(Mat.SHELL, 0.7, 0.42, D - 4, X0 + 2.95 + i * 1.545, Y1 - 0.4, cz, 0.12)
+	var box := Parts.of("case")
+	if box.roof == 0: k.box(Mat.SHELL, W - 4, 0.42, D - 3.8, cx, Y1 - 0.4, cz)
+	else: k.box(Mat.MESH, W - 4.4, 0.1, D - 3.8, cx, Y1 - 0.75, cz)
+	for i in (int((W - 4.3) / 1.545) if box.roof > 0 else 0): k.box(Mat.SHELL, 0.7, 0.42, D - 4, X0 + 2.95 + i * 1.545, Y1 - 0.4, cz, 0.12)
 	# front: pillars, and rails with the holes the fans are screwed to. The panel that covers them comes off, see front()
-	for e in [-1, 1]: k.box(Mat.INNER, 0.22, H - 3, 1.5, X1 - 0.71, cy, e * 5.25)
+	for e in [-1, 1]: k.box(Mat.INNER, 0.22, H - 3, 1.5, X1 - 0.71, cy, e * fan_hole())
 	for q in front_fans():
 		for a in [-1, 1]:
-			for b in [-1, 1]: k.cyl(Mat.HOLE, 0.3, 0.03, X1 - 0.6, q.y + a * 5.25, b * 5.25, "x", 14)
+			for b in [-1, 1]: k.cyl(Mat.HOLE, 0.3, 0.03, X1 - 0.6, q.y + a * fan_hole(), b * fan_hole(), "x", 14)
 	for z in [Z0 + 0.9, Z1 - 1.0]: k.box(Mat.SHELL, 0.9, H, 2, X1 - 0.1, cy, z, 0.35)
 	for y in [Y0 + 1.0, Y1 - 1.2]: k.box(Mat.SHELL, 0.9, 2, D, X1 - 0.1, y, cz, 0.35)
 	# back wall: fan opening, ports, card slots, power supply
@@ -665,7 +707,12 @@ static func _pc_case() -> Node3D:
 		k.box(Mat.INNER, 15.2, 3.3, 0.14, q.x, q.y, q.z + 5.45)
 	# ports on the roof, feet
 	k.box(Mat.BLACK, 1.5, 0.1, 0.62, X1 - 2.4, Y1 + 0.0, 4.6, 0.03).box(Mat.TIN, 1.1, 0.12, 0.16, X1 - 2.4, Y1 + 0.01, 4.6).box(Mat.BLACK, 1.5, 0.1, 0.62, X1 - 2.4, Y1, 2.8, 0.03).box(Mat.TIN, 1.1, 0.12, 0.16, X1 - 2.4, Y1 + 0.01, 2.8).box(Mat.BLACK, 1.0, 0.1, 0.44, X1 - 2.4, Y1, 1.2, 0.03)
-	for x in [-17.0, X1 - 4]:
+	match box.get("extra", ""):
+		"handles": # bent tubes along both edges of the roof
+			for z in [Z0 + 1.2, Z1 - 1.3]: k.add(Mat.BLACK, Kit.tube([Vector3(X0 + 2.5, Y1 - 0.4, z), Vector3(X0 + 3.2, Y1 + 2.6, z), Vector3(X0 + 6, Y1 + 3.6, z), Vector3(X1 - 9, Y1 + 3.6, z), Vector3(X1 - 6.2, Y1 + 2.6, z), Vector3(X1 - 5.5, Y1 - 0.4, z)], 0.62, 10))
+		"feet": # two wooden rails
+			for z in [Z0 + 3, 8.0]: k.box(Kit.mat(0x9a6a42, 0.5), W - 5, 1.1, 1.8, cx, Y0 - 0.45, z, 0.3)
+	for x in ([-17.0, X1 - 4] if box.get("extra", "") != "feet" else []):
 		for z in [Z0 + 3, 8.0]: k.cyl(Mat.DARK, 1.5, 0.8, x, Y0 - 0.4, z, "y", 28, -1, 0.1).cyl(Mat.RUBBER, 1.6, 0.3, x, Y0 - 0.85, z, "y", 28)
 	var shell := k.done_wall(); shell.layers = 1; g.add_child(shell)
 	# only the tray, the lower cover and the front throw shadows: a roof shadow would hide the work
@@ -690,6 +737,40 @@ static func front() -> Node3D:
 			for y in [Y0 + 3, cy, Y1 - 3]: k.box(Mat.BLACK, 0.2, 0.8, D - 4, X1 - 0.3, y, cz)
 		"bars": # narrow metal bars with air between them
 			for i in 13: k.box(Mat.SHELL, 1.1, H - 3.4, 0.7, X1 + 0.2, cy, Z0 + 2.5 + i * 1.77, 0.2)
+			for y in [Y0 + 3, cy, Y1 - 3]: k.box(Mat.BLACK, 0.2, 0.8, D - 4, X1 - 0.3, y, cz)
+		"office": # a flat plastic face with a drive bay from the old days and one grille
+			k.box(Mat.SHELL, 0.7, H - 2.4, D - 2.6, X1 + 0.2, cy, cz, 0.25)
+			for i in 11: k.box(Mat.BLACK, 0.12, 0.42, 11.4, X1 + 0.56, 22.6 + i * 1.08, 0)
+			k.box(Mat.INNER, 0.16, 3.6, 14.6, X1 + 0.56, Y1 - 4.8, 0, 0.1).box(Mat.BLACK, 0.06, 0.16, 13.6, X1 + 0.66, Y1 - 5.9, 0).box(Mat.TIN, 0.1, 0.3, 1.0, X1 + 0.64, Y1 - 6.1, 5.6)
+		"honey": # six-sided holes
+			var h := H - 4.0; var w := D - 3.8; var step := 2.5
+			for row in int(h / (step * 0.866)) + 1:
+				var y := cy - h / 2 + 0.3 + row * step * 0.866
+				for i in int(w / step) + 1:
+					var z := cz - w / 2 + (i + (0.5 if row % 2 else 0.0)) * step
+					if z > cz + w / 2: continue
+					k.box(Mat.SHELL, 0.4, 1.5, 0.34, X1, y, z)
+					for e in [-1, 1]: # the two arms of a Y
+						if absf(z + e * step * 0.25 - cz) < w / 2 and y + 1.0 < cy + h / 2: k.add(Mat.SHELL, Kit.rbox(0.4, 0.34, 1.5), Transform3D(Basis(Vector3(1, 0, 0), -e * PI / 6), Vector3(X1, y + 1.05, z + e * step * 0.26)))
+			for y in [cy - h / 2, cy + h / 2]: k.box(Mat.SHELL, 0.6, 0.6, w, X1, y, cz)
+			for z in [cz - w / 2, cz + w / 2]: k.box(Mat.SHELL, 0.6, h, 0.6, X1, cy, z)
+		"rings": # one round opening for each fan
+			var holes := front_fans().map(func(q): return _shift(Kit.circle(0, 0, 5.7, 44), -cz, q.y - cy))
+			k.add(Mat.SHELL, Kit.plate(Kit.rounded(D - 2.6, H - 2.6, 1.2), holes, 0.5, 0.1), at(X1 + 0.1, cy, cz, 0, PI / 2, 0))
+			for q in front_fans():
+				k.add(Mat.CORAL, Kit.torus(5.75, 0.2, 44, 6), at(X1 + 0.4, q.y, 0, 0, PI / 2, 0))
+				for i in 3: k.add(Mat.MESH, Kit.torus(1.5 + i * 1.4, 0.07, 36, 5), at(X1 + 0.1, q.y, 0, 0, PI / 2, 0))
+				for i in 2: k.box(Mat.MESH, 0.1, 11.2 if i else 0.14, 0.14 if i else 11.2, X1 + 0.1, q.y, 0)
+		"cloth": # thin cloth in a frame, with a leather tab at the top
+			var weave := Kit.mat(0x767c7b, 0.95)
+			for i in int((H - 4.4) / 0.42): k.box(weave if i % 2 else Kit.mat(0x868c8a, 0.95), 0.3, 0.38, D - 4.4, X1 + 0.12, Y0 + 2.4 + i * 0.42, cz)
+			for y in [Y0 + 1.9, Y1 - 2.0]: k.box(Mat.SHELL, 0.9, 0.7, D - 3.2, X1 + 0.1, y, cz, 0.2)
+			for z in [Z0 + 1.9, Z1 - 2.0]: k.box(Mat.SHELL, 0.9, H - 3.6, 0.7, X1 + 0.1, cy, z, 0.2)
+			k.box(Kit.mat(0x9a6a42, 0.6), 0.3, 2.4, 1.6, X1 + 0.45, Y1 - 3.0, 7.5, 0.1)
+		"wave": # upright fins whose depth runs in a wave
+			for i in 17:
+				var z := Z0 + 2.4 + i * 1.34; var deep := 1.3 + 0.8 * sin(i * 0.62)
+				k.box(Mat.SHELL, deep, H - 3.4, 0.45, X1 - 0.4 + deep / 2, cy, z, 0.12)
 			for y in [Y0 + 3, cy, Y1 - 3]: k.box(Mat.BLACK, 0.2, 0.8, D - 4, X1 - 0.3, y, cz)
 		"solid": # a closed door; the air comes in through slits at both sides
 			k.box(Mat.SHELL, 0.8, H - 2.6, D - 6.2, X1 + 0.35, cy, cz, 0.3)
@@ -819,13 +900,14 @@ static func cpu() -> Node3D:
 
 
 static func ssd() -> Node3D:
-	var k := Kit.new(); k.box(Mat.PCB, 8, 2.2, 0.1, -4, 0, 0).box(Mat.CHIP, 1.6, 1.5, 0.14, -5.7, 0, 0.12, 0.03).box(Mat.CHIP, 1.6, 1.5, 0.14, -3.8, 0, 0.12, 0.03).box(Mat.TIN, 1.1, 1.1, 0.12, -1.9, 0, 0.11, 0.03)
+	var how := Parts.of("drive"); var paper := Color(how.get("label", 0xe9e6dc) * 256 + 255)
+	var k := Kit.new(); k.box(Mat.PCB if not how.has("pcb") else Kit.mat(how.pcb, 0.4), 8, 2.2, 0.1, -4, 0, 0).box(Mat.CHIP, 1.6, 1.5, 0.14, -5.7, 0, 0.12, 0.03).box(Mat.CHIP, 1.6, 1.5, 0.14, -3.8, 0, 0.12, 0.03).box(Mat.TIN, 1.1, 1.1, 0.12, -1.9, 0, 0.11, 0.03)
 	for i in 18:
 		if i != 13: k.box(Mat.GOLD, 0.36, 0.07, 0.12, -0.15, -0.95 + i * 0.11, 0)
 	for i in 12: k.box(Mat.BROWN, 0.1, 0.16, 0.08, -0.9 - (i % 4) * 0.18, -0.7 + (i >> 2) * 0.6, 0.08)
 	k.cyl(Mat.GOLD, 0.34, 0.11, -7.95, 0, 0, "z", 18)
-	k.box(Mat.CREAM, 3.7, 1.5, 0.02, -4.75, 0, 0.2)
-	var g := k.done(); g.add_child(text("\n".join(PackedStringArray(name_of("drive"))), 0.42, Color(0.13, 0.15, 0.16), at(-4.75, 0, 0.215)))
+	k.box(Mat.CREAM if not how.has("label") else Kit.mat(how.label, 0.6), 3.7, 1.5, 0.02, -4.75, 0, 0.2)
+	var g := k.done(); g.add_child(text("\n".join(PackedStringArray(name_of("drive"))), 0.42, Color(0.13, 0.15, 0.16) if paper.get_luminance() > 0.35 else Color(0.95, 0.94, 0.9), at(-4.75, 0, 0.215)))
 	return g
 
 

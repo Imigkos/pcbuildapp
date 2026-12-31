@@ -59,6 +59,11 @@ const LIST := {
 		"ramD4": {"ddr": 4, "gb": 32, "sticks": 2, "slow": 2666, "fast": 3600, "price": 65, "mm": 34, "lit": false, "skin": 0x2b3135, "note": "Older type, the usual size"},
 		"ramD4R": {"ddr": 4, "gb": 32, "sticks": 2, "slow": 2666, "fast": 3600, "price": 80, "mm": 41, "lit": true, "skin": 0xe4e2dc, "note": "Older type, white with lights"},
 		"ramD4B": {"ddr": 4, "gb": 64, "sticks": 2, "slow": 2666, "fast": 3200, "price": 125, "mm": 34, "lit": false, "skin": 0x1c3a5a, "note": "Older type, a lot of it"},
+		"ramP": {"ddr": 5, "gb": 16, "sticks": 2, "slow": 4800, "fast": 4800, "price": 45, "mm": 31, "lit": false, "skin": 0x1f4a35, "style": "bare", "note": "Bare sticks, as in office PCs. They work just as well"},
+		"ramG": {"ddr": 5, "gb": 32, "sticks": 2, "slow": 4800, "fast": 6000, "price": 125, "mm": 33, "lit": false, "skin": 0xb8925a, "style": "plain", "note": "Low and golden, fits under any cooler"},
+		"ramT": {"ddr": 5, "gb": 48, "sticks": 2, "slow": 4800, "fast": 6400, "price": 175, "mm": 44, "lit": true, "skin": 0x16191b, "style": "fins", "note": "Tall fins with light in between"},
+		"ramD4P": {"ddr": 4, "gb": 16, "sticks": 2, "slow": 2666, "fast": 2666, "price": 28, "mm": 31, "lit": false, "skin": 0x1f4a35, "style": "bare", "note": "Older type, bare and slow, but cheap"},
+		"ramD4T": {"ddr": 4, "gb": 32, "sticks": 2, "slow": 2666, "fast": 4000, "price": 95, "mm": 44, "lit": true, "skin": 0x8f979b, "style": "fins", "note": "The older type at its fastest"},
 	},
 	"cooler": {
 		"tower": {"kind": "air", "shape": "tower", "mm": 158, "keep": 185, "noise": 3, "db": 26, "price": 75, "skin": "silver", "lit": true, "note": "Tall, with one slow fan"},
@@ -73,6 +78,10 @@ const LIST := {
 		"liquidW": {"kind": "liquid", "shape": "liquid", "mm": 55, "keep": 250, "noise": 5, "db": 32, "price": 115, "rad": 240, "skin": "white", "lit": true, "note": "White, with lights"},
 		"liquid360": {"kind": "liquid", "shape": "liquid", "mm": 55, "keep": 320, "noise": 5, "db": 31, "price": 125, "rad": 360, "skin": "black", "lit": false, "note": "The strongest cooler here"},
 		"liquid360L": {"kind": "liquid", "shape": "liquid", "mm": 55, "keep": 315, "noise": 6, "db": 34, "price": 180, "rad": 360, "skin": "black", "lit": true, "note": "Three lit fans in the roof"},
+		"stock": {"kind": "air", "shape": "low", "style": "round", "mm": 60, "keep": 95, "noise": 7, "db": 36, "price": 12, "skin": "silver", "lit": false, "note": "Like the one in the box with cheap processors. Loud, but it does the job"},
+		"towerC": {"kind": "air", "shape": "tower", "mm": 158, "keep": 205, "noise": 4, "db": 29, "price": 85, "skin": "copper", "lit": false, "note": "Copper from top to bottom"},
+		"towerD": {"kind": "air", "shape": "tower", "both": true, "mm": 160, "keep": 230, "noise": 4, "db": 30, "price": 60, "skin": "black", "lit": true, "note": "One tower with a fan on each side: one pushes, one pulls"},
+		"liquidV": {"kind": "liquid", "shape": "liquid", "face": true, "mm": 60, "keep": 325, "noise": 5, "db": 32, "price": 230, "rad": 360, "skin": "white", "lit": true, "note": "The pump has a small screen that shows the temperature"},
 	},
 	"gpu": {
 		"gpuC": {"mm": [320, 55], "plug": "16", "watts": 300, "slots": 3, "fans": 3, "vram": 16, "score": 20000, "price": 780, "skin": "dark", "note": "Very fast, big and hungry"},
@@ -104,18 +113,24 @@ const LIST := {
 		"psuX": {"w": 1200, "hp": true, "modular": true, "pcie": 4, "eff": "Platinum", "price": 290, "skin": "dark", "note": "More than almost anyone needs"},
 	},
 	"case": {
-		"caseM": {"forms": ["ATX", "mATX"], "gpu": [390, 80], "cooler": 180, "front": 3, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "mesh", "shell": 0xdcd8ce, "inner": 0xc3c0b7, "open": 1.0, "price": 95, "note": "Mid tower with a mesh front"},
-		"caseH": {"forms": ["ATX", "mATX"], "gpu": [360, 75], "cooler": 165, "front": 3, "rad": 240, "x1": 24.0, "y0": -5.2, "style": "glass", "shell": 0x454e53, "inner": 0x5b656a, "open": 0.6, "price": 60, "note": "Cheap. The glass front lets in less air"},
-		"caseS": {"forms": ["mATX"], "gpu": [345, 70], "cooler": 162, "front": 2, "rad": 240, "x1": 21.0, "y0": 0.8, "style": "slats", "shell": 0xdcd8ce, "inner": 0xc3c0b7, "open": 0.85, "price": 70, "note": "Small. Takes the smaller boards only"},
-		"caseT": {"forms": ["mATX"], "gpu": [345, 70], "cooler": 162, "front": 2, "rad": 240, "x1": 21.0, "y0": 0.8, "style": "slats", "shell": 0x454e53, "inner": 0x5b656a, "open": 0.85, "price": 70, "note": "The small one, in black"},
-		"caseR": {"forms": ["ATX", "mATX"], "gpu": [380, 75], "cooler": 175, "front": 3, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "grid", "shell": 0x343b40, "inner": 0x4a5358, "open": 1.0, "price": 85, "note": "Big holes, lots of air"},
-		"caseP": {"forms": ["mATX"], "gpu": [345, 70], "cooler": 165, "front": 2, "rad": 240, "x1": 21.5, "y0": 0.8, "style": "mesh", "shell": 0xe0a9b4, "inner": 0xd9c3c4, "open": 0.95, "price": 85, "note": "Small, with a mesh front, in pink"},
-		"caseK": {"forms": ["ATX", "mATX"], "gpu": [390, 80], "cooler": 180, "front": 3, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "mesh", "shell": 0x343a3e, "inner": 0x5b656a, "open": 1.0, "price": 95, "note": "Mid tower with a mesh front, in black"},
-		"caseC": {"forms": ["ATX", "mATX"], "gpu": [365, 75], "cooler": 170, "front": 3, "rad": 360, "x1": 24.5, "y0": -5.2, "style": "bars", "shell": 0x7d8a74, "inner": 0xa9b09f, "open": 0.9, "price": 105, "note": "Tall bars at the front, in green"},
-		"caseQ": {"forms": ["ATX", "mATX"], "gpu": [365, 75], "cooler": 168, "front": 3, "rad": 240, "x1": 24.5, "y0": -5.2, "style": "solid", "shell": 0x3a4146, "inner": 0x4f595e, "open": 0.55, "price": 115, "note": "Closed front. Quiet, but warmer inside"},
-		"caseG": {"forms": ["ATX", "mATX"], "gpu": [375, 75], "cooler": 167, "front": 3, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "glass", "shell": 0xdcd8ce, "inner": 0xc3c0b7, "open": 0.65, "price": 130, "note": "Glass at the front too, to show off lit fans"},
-		"caseW": {"forms": ["ATX", "mATX"], "gpu": [355, 75], "cooler": 170, "front": 3, "rad": 240, "x1": 24.0, "y0": -5.2, "style": "wood", "shell": 0x454e53, "inner": 0x5b656a, "open": 0.85, "price": 130, "note": "Dark, with wooden slats at the front"},
-		"caseN": {"forms": ["ATX", "mATX"], "gpu": [355, 75], "cooler": 170, "front": 3, "rad": 240, "x1": 24.0, "y0": -5.2, "style": "wood", "shell": 0xdcd8ce, "inner": 0xc3c0b7, "open": 0.85, "price": 130, "note": "Light, with wooden slats at the front"},
+		"caseM": {"forms": ["ATX", "mATX"], "gpu": [390, 80], "cooler": 180, "front": 3, "big": 2, "roof": 2, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "mesh", "shell": 0xdcd8ce, "inner": 0xc3c0b7, "open": 1.0, "price": 95, "note": "Mid tower with a mesh front"},
+		"caseH": {"forms": ["ATX", "mATX"], "gpu": [360, 75], "cooler": 165, "front": 3, "big": 2, "roof": 2, "rad": 240, "x1": 24.0, "y0": -5.2, "style": "glass", "shell": 0x454e53, "inner": 0x5b656a, "open": 0.6, "price": 60, "note": "Cheap. The glass front lets in less air"},
+		"caseS": {"forms": ["mATX"], "gpu": [345, 70], "cooler": 162, "front": 2, "big": 0, "roof": 2, "rad": 240, "x1": 21.0, "y0": 0.8, "style": "slats", "shell": 0xdcd8ce, "inner": 0xc3c0b7, "open": 0.85, "price": 70, "note": "Small. Takes the smaller boards only"},
+		"caseT": {"forms": ["mATX"], "gpu": [345, 70], "cooler": 162, "front": 2, "big": 0, "roof": 2, "rad": 240, "x1": 21.0, "y0": 0.8, "style": "slats", "shell": 0x454e53, "inner": 0x5b656a, "open": 0.85, "price": 70, "note": "The small one, in black"},
+		"caseR": {"forms": ["ATX", "mATX"], "gpu": [380, 75], "cooler": 175, "front": 3, "big": 2, "roof": 2, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "grid", "shell": 0x343b40, "inner": 0x4a5358, "open": 1.0, "price": 85, "note": "Big holes, lots of air"},
+		"caseP": {"forms": ["mATX"], "gpu": [345, 70], "cooler": 165, "front": 2, "big": 2, "roof": 2, "rad": 240, "x1": 21.5, "y0": 0.8, "style": "mesh", "shell": 0xe0a9b4, "inner": 0xd9c3c4, "open": 0.95, "price": 85, "note": "Small, with a mesh front, in pink"},
+		"caseK": {"forms": ["ATX", "mATX"], "gpu": [390, 80], "cooler": 180, "front": 3, "big": 2, "roof": 2, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "mesh", "shell": 0x343a3e, "inner": 0x5b656a, "open": 1.0, "price": 95, "note": "Mid tower with a mesh front, in black"},
+		"caseC": {"forms": ["ATX", "mATX"], "gpu": [365, 75], "cooler": 170, "front": 3, "big": 2, "roof": 2, "rad": 360, "x1": 24.5, "y0": -5.2, "style": "bars", "shell": 0x7d8a74, "inner": 0xa9b09f, "open": 0.9, "price": 105, "note": "Tall bars at the front, in green"},
+		"caseQ": {"forms": ["ATX", "mATX"], "gpu": [365, 75], "cooler": 168, "front": 3, "big": 2, "roof": 2, "rad": 240, "x1": 24.5, "y0": -5.2, "style": "solid", "shell": 0x3a4146, "inner": 0x4f595e, "open": 0.55, "price": 115, "note": "Closed front. Quiet, but warmer inside"},
+		"caseG": {"forms": ["ATX", "mATX"], "gpu": [375, 75], "cooler": 167, "front": 3, "big": 2, "roof": 2, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "glass", "shell": 0xdcd8ce, "inner": 0xc3c0b7, "open": 0.65, "price": 130, "note": "Glass at the front too, to show off lit fans"},
+		"caseW": {"forms": ["ATX", "mATX"], "gpu": [355, 75], "cooler": 170, "front": 3, "big": 2, "roof": 2, "rad": 240, "x1": 24.0, "y0": -5.2, "style": "wood", "shell": 0x454e53, "inner": 0x5b656a, "open": 0.85, "price": 130, "note": "Dark, with wooden slats at the front"},
+		"caseN": {"forms": ["ATX", "mATX"], "gpu": [355, 75], "cooler": 170, "front": 3, "big": 2, "roof": 2, "rad": 240, "x1": 24.0, "y0": -5.2, "style": "wood", "shell": 0xdcd8ce, "inner": 0xc3c0b7, "open": 0.85, "price": 130, "note": "Light, with wooden slats at the front"},
+		"caseO": {"forms": ["mATX"], "gpu": [300, 60], "cooler": 155, "front": 1, "big": 0, "roof": 0, "rad": 0, "x1": 20.0, "y0": 0.8, "style": "office", "shell": 0x2f3437, "inner": 0x8d9496, "open": 0.6, "price": 35, "note": "A plain office box. One fan at the front and a closed roof"},
+		"caseY": {"forms": ["mATX"], "gpu": [345, 70], "cooler": 165, "front": 2, "big": 2, "roof": 2, "rad": 240, "x1": 22.0, "y0": 0.8, "style": "honey", "extra": "handles", "shell": 0xd9a52b, "inner": 0x3a4043, "open": 0.95, "price": 90, "note": "Small, with two handles to carry it to a friend"},
+		"caseB": {"forms": ["ATX", "mATX"], "gpu": [370, 75], "cooler": 168, "front": 3, "big": 0, "roof": 2, "rad": 240, "x1": 24.5, "y0": -5.2, "style": "rings", "shell": 0x2b3034, "inner": 0x4f595e, "open": 0.9, "price": 75, "note": "Three round openings, made for 120 mm fans"},
+		"caseF": {"forms": ["ATX", "mATX"], "gpu": [375, 75], "cooler": 172, "front": 3, "big": 2, "roof": 2, "rad": 360, "x1": 24.5, "y0": -5.2, "style": "cloth", "extra": "feet", "shell": 0xb9bcb8, "inner": 0xa3a7a4, "open": 0.7, "price": 125, "note": "Cloth at the front and wooden feet. Looks like furniture"},
+		"caseD": {"forms": ["ATX", "mATX"], "gpu": [380, 80], "cooler": 175, "front": 3, "big": 2, "roof": 2, "rad": 360, "x1": 25.0, "y0": -5.2, "style": "wave", "shell": 0x274a63, "inner": 0x5d7382, "open": 0.9, "price": 110, "note": "Blue, with fins that run in a wave"},
+		"caseL": {"forms": ["ATX", "mATX"], "gpu": [430, 90], "cooler": 185, "front": 3, "big": 3, "roof": 2, "rad": 360, "x1": 29.0, "y0": -9.2, "style": "honey", "shell": 0x22272a, "inner": 0x454e53, "open": 1.0, "price": 190, "note": "A big tower. Everything fits, even three 140 mm fans"},
 	},
 	"drive": {
 		"drive": {"tb": 1.0, "mbs": 7000, "kind": "nvme", "price": 85, "note": "Fast, with room for a few big games"},
@@ -125,6 +140,15 @@ const LIST := {
 		"drive2": {"tb": 2.0, "mbs": 7300, "kind": "nvme", "price": 150, "note": "Fast, with plenty of room"},
 		"driveB": {"tb": 4.0, "mbs": 7000, "kind": "nvme", "price": 290, "note": "For a whole library of games"},
 		"driveG": {"tb": 2.0, "mbs": 14000, "kind": "nvme", "price": 260, "note": "The fastest. Runs warm, and few programs use it"},
+		"driveP": {"tb": 0.25, "mbs": 2400, "kind": "nvme", "price": 25, "pcb": 0x1f4a35, "label": 0xe9e6dc, "note": "Windows and little else"},
+		"driveA": {"tb": 0.5, "mbs": 5000, "kind": "nvme", "price": 48, "pcb": 0x1d2023, "label": 0x3a78b5, "note": "Small, but quick"},
+		"driveE": {"tb": 1.0, "mbs": 5000, "kind": "nvme", "price": 68, "pcb": 0x1f4a35, "label": 0x6fae5a, "note": "Good speed at a fair price"},
+		"driveF": {"tb": 1.0, "mbs": 7400, "kind": "nvme", "price": 98, "pcb": 0x1d2023, "label": 0x23282c, "note": "As fast as most PCs can use"},
+		"driveH": {"tb": 1.0, "mbs": 10000, "kind": "nvme", "price": 135, "pcb": 0x1d2023, "label": 0xd8573a, "note": "Newer and faster, but you won’t notice it in games"},
+		"driveI": {"tb": 2.0, "mbs": 3500, "kind": "nvme", "price": 98, "pcb": 0x1f4a35, "label": 0xe9e6dc, "note": "Two cheap terabytes"},
+		"driveJ": {"tb": 2.0, "mbs": 10000, "kind": "nvme", "price": 195, "pcb": 0x1d2023, "label": 0xd8573a, "note": "For moving very big files every day"},
+		"driveK": {"tb": 4.0, "mbs": 5000, "kind": "nvme", "price": 235, "pcb": 0x1f4a35, "label": 0x6fae5a, "note": "Four terabytes at a sensible speed"},
+		"driveL": {"tb": 8.0, "mbs": 7000, "kind": "nvme", "price": 720, "pcb": 0x1d2023, "label": 0xc9a86a, "note": "Every game you ever bought"},
 	},
 	"fan": {
 		"fan": {"price": 15, "air": 50, "noise": 4, "cfm": 56, "db": 28, "frame": 0x1e2326, "blade": 0x2b3236, "hub": 0xf0552f, "lit": true, "note": "Quiet, with a ring of light"},
@@ -136,6 +160,15 @@ const LIST := {
 		"fanG": {"price": 22, "air": 57, "noise": 6, "cfm": 64, "db": 33, "frame": 0x16191b, "blade": 0x3a4247, "hub": 0x8fd8ff, "lit": true, "note": "Black, with a ring of light"},
 		"fanS": {"price": 22, "air": 46, "noise": 1, "cfm": 52, "db": 18, "frame": 0x16191b, "blade": 0x1b1f22, "hub": 0x343b40, "lit": false, "note": "You won’t hear this one"},
 		"fanN": {"price": 29, "air": 60, "noise": 2, "cfm": 66, "db": 23, "frame": 0xcdb79a, "blade": 0x6b4a3a, "hub": 0x6b4a3a, "lit": false, "note": "Brown, dear and very good"},
+		"fanT": {"price": 16, "air": 38, "noise": 6, "cfm": 42, "db": 33, "size": 120, "slim": true, "frame": 0x16191b, "blade": 0x2b3236, "hub": 0x5b6266, "lit": false, "note": "Only 15 mm thick, so a card can be 10 mm longer"},
+		"fanU": {"price": 27, "air": 43, "noise": 4, "cfm": 48, "db": 27, "size": 120, "slim": true, "frame": 0xcdb79a, "blade": 0x6b4a3a, "hub": 0x6b4a3a, "lit": false, "note": "15 mm thick, brown and quiet"},
+		"fanQ": {"price": 24, "air": 52, "noise": 5, "cfm": 58, "db": 31, "look": "frame", "frame": 0x16191b, "blade": 0x23292d, "hub": 0x8fd8ff, "lit": true, "note": "A square of light around the frame"},
+		"fanL": {"price": 18, "air": 48, "noise": 6, "cfm": 54, "db": 33, "look": "blades", "frame": 0x16191b, "blade": 0xd9dedd, "hub": 0x343b40, "lit": true, "note": "The blades themselves light up"},
+		"fanM": {"price": 32, "air": 50, "noise": 5, "cfm": 56, "db": 31, "look": "mirror", "frame": 0x16191b, "blade": 0x1b1f22, "hub": 0x101214, "lit": true, "note": "Rings of light that seem to go on forever"},
+		"fanX": {"price": 12, "air": 72, "noise": 5, "cfm": 81, "db": 31, "size": 140, "frame": 0x16191b, "blade": 0x1f2427, "hub": 0x5b6266, "lit": false, "note": "140 mm: more air at the same loudness"},
+		"fanH": {"price": 25, "air": 66, "noise": 2, "cfm": 74, "db": 22, "size": 140, "frame": 0x16191b, "blade": 0x1b1f22, "hub": 0x343b40, "lit": false, "note": "140 mm and very quiet"},
+		"fanZ": {"price": 31, "air": 76, "noise": 3, "cfm": 86, "db": 25, "size": 140, "frame": 0xcdb79a, "blade": 0x6b4a3a, "hub": 0x6b4a3a, "lit": false, "note": "140 mm, brown, and hard to beat"},
+		"fanW": {"price": 28, "air": 70, "noise": 5, "cfm": 78, "db": 32, "size": 140, "frame": 0xe4e2dc, "blade": 0xf0eee8, "hub": 0x8fd8ff, "lit": true, "note": "140 mm, white, with a ring of light"},
 	},
 	"cables": {
 		"cabK": {"price": 0, "tint": 0x23292d, "tint2": 0xf0552f, "note": "In the box with the power supply"},
@@ -146,6 +179,12 @@ const LIST := {
 		"cabB": {"price": 35, "tint": 0x1d3f77, "tint2": 0x8fc4ea, "note": "A sleeved set in two blues"},
 		"cabP": {"price": 38, "tint": 0xd98fa6, "tint2": 0xf2e3e6, "note": "A sleeved set in pink and white"},
 		"cabV": {"price": 38, "tint": 0x4b2f7c, "tint2": 0x2fb7a6, "note": "A sleeved set in purple and green"},
+		"cabO": {"price": 35, "tint": 0x1f2427, "tint2": 0xe08a24, "note": "A sleeved set in black and orange"},
+		"cabL": {"price": 35, "tint": 0x1f2427, "tint2": 0x86c23a, "note": "A sleeved set in black and lime"},
+		"cabT": {"price": 38, "tint": 0x2b9c9c, "tint2": 0xe2e0da, "note": "A sleeved set in turquoise and white"},
+		"cabY": {"price": 42, "tint": 0x1b1f22, "tint2": 0xc9a86a, "note": "A sleeved set in black and gold"},
+		"cabS": {"price": 38, "tint": 0x8d9598, "tint2": 0xc9cdcd, "note": "A sleeved set in two greys"},
+		"cabD": {"price": 38, "tint": 0x7a1f1c, "tint2": 0xe2e0da, "note": "A sleeved set in dark red and white"},
 	},
 	"disk": { # an extra drive on its own two cables, or none
 		"none": {"kind": "none", "tb": 0, "mbs": 0, "price": 0, "note": "The SSD on the board is enough for most people"},
@@ -187,7 +226,11 @@ static func price(what: Variant, id := "") -> int:
 
 static func cost(b: Dictionary) -> int: return price(b)
 static func score(b: Dictionary) -> int: return Perf.of(b).score
-static func fans_in(b: Dictionary) -> int: return LIST["case"][b["case"]].front + 1
+static func fans_in(b: Dictionary) -> int: return fronts(b) + 1
+## How many of these fans go in at the front: three of 120 mm or two of 140 mm need about the same height.
+static func fronts(b: Dictionary) -> int:
+	var c: Dictionary = LIST["case"].get(b.get("case", ""), {}); var wide: bool = LIST.fan.get(b.get("fan", ""), {}).get("size", 120) == 140
+	return c.get("big", 0) if wide and c.get("big", 0) > 0 else c.get("front", 2)
 static func shape() -> String: return of("cooler").shape
 static func disk() -> String: return of("disk").kind ## none, ssd or hdd
 static func liquid() -> bool: return shape() == "liquid"
@@ -219,7 +262,7 @@ static func spec(role: String, id: String) -> String:
 		"drive": return "%s  ·  reads %d MB/s" % [_room(q.tb), q.mbs]
 		"roof": return "Leave the roof open" if q.n == 0 else "%d × 120 mm  ·  %d dB" % [q.n, LIST.fan[q.like].db]
 		"disk": return "Leave it out" if id == "none" else "%s  ·  %s" % ["SATA SSD" if q.kind == "ssd" else "Hard drive", _room(q.tb)]
-		"fan": return "120 mm  ·  %d dB%s" % [q.db, "  ·  lights" if q.lit else ""]
+		"fan": return "%d mm%s  ·  %d dB%s" % [q.get("size", 120), ", slim" if q.get("slim", false) else "", q.db, "  ·  lights" if q.lit else ""]
 	return q.note
 
 
@@ -237,11 +280,11 @@ static func facts(role: String, id: String) -> Array:
 		"cooler": return ([["Radiator", "%d mm, goes in the roof" % q.rad]] if q.has("rad") else [["Height", "%d mm" % q.mm]]) + [["Handles about", "%d W" % q.keep], ["Loudness", "%d dB" % q.db], ["Lights", "yes" if q.lit else "no"]]
 		"gpu": return [["Memory", "%d GB" % q.vram], ["Length", "%d mm" % q.mm[0]], ["Thickness", "%d mm, %d slots" % [q.mm[1], q.slots]], ["Power", "%d W" % q.watts], ["Power plugs", PLUGS[q.plug]]]
 		"psu": return [["Power", "%d W" % q.w], ["Rating", "%s: %s" % [q.eff, {"Bronze": "about 85% reaches the PC", "Gold": "about 90% reaches the PC", "Platinum": "about 92% reaches the PC"}[q.eff]]], ["8-pin graphics plugs", str(q.pcie)], ["16-pin graphics plug", "yes" if q.hp else "no"], ["Cables", "you plug in the ones you need" if q.modular else "all fixed on"]]
-		"case": return [["Boards", " and ".join(PackedStringArray(q.forms))], ["Longest graphics card", "%d mm" % q.gpu[0]], ["Tallest cooler", "%d mm" % q.cooler], ["Radiator in the roof", "up to %d mm" % q.rad], ["Fans", "%d at the front, 1 at the back" % q.front]]
+		"case": return [["Boards", " and ".join(PackedStringArray(q.forms))], ["Longest graphics card", "%d mm" % q.gpu[0]], ["Tallest cooler", "%d mm" % q.cooler], ["Radiator in the roof", "up to %d mm" % q.rad if q.rad > 0 else "no place for one"], ["Fans in the roof", "up to %d" % q.roof if q.roof > 0 else "no place for any"], ["Fans at the front", "%d of 120 mm%s" % [q.front, " or %d of 140 mm" % q.big if q.big > 0 else ""]], ["Fans at the back", "1 of 120 mm"]]
 		"drive": return [["Room", _room(q.tb)], ["Reads", "%d MB/s" % q.mbs], ["Kind", "M.2, straight on the board"]]
 		"roof": return [["Fans", str(q.n)]] + ([] if q.n == 0 else facts("fan", q.like)) + [["Goes with a radiator", "yes" if q.n == 0 else "no, it needs the same place"]]
 		"disk": return [] if id == "none" else [["Kind", "SATA SSD, 2.5 inch" if q.kind == "ssd" else "hard drive with spinning discs, 3.5 inch"], ["Room", _room(q.tb)], ["Reads", "%d MB/s" % q.mbs], ["Cables", "one for power, one for data"], ["Place", "behind the board" if q.kind == "ssd" else "under the power supply’s cover"]]
-		"fan": return [["Size", "120 mm"], ["Air", "%d CFM" % q.cfm], ["Loudness", "%d dB" % q.db], ["Lights", "yes" if q.lit else "no"]]
+		"fan": return [["Size", "%d mm, %d mm thick" % [q.get("size", 120), 15 if q.get("slim", false) else 25]]] + ([["At the back", "a 120 mm one from the same series"]] if q.get("size", 120) == 140 else []) + [["Air", "%d CFM" % q.cfm], ["Loudness", "%d dB" % q.db], ["Lights", "yes" if q.lit else "no"]]
 	return []
 
 
@@ -273,11 +316,15 @@ static func check(b: Dictionary) -> Array:
 	elif b.cpu in q.board.get("bios", []): out.append(["board", false, "This board is older than the processor and may need a firmware update first. It can do that from a USB stick. Ask the shop."])
 	if q.ram.ddr != q.board.ddr: out.append(["ram", true, "The board takes DDR%d and this is DDR%d. The notch sits in a different place, so it won’t go in." % [q.board.ddr, q.ram.ddr]])
 	if not q.board.form in q["case"].forms: out.append(["board", true, "The board is too big for this case."])
-	if q.cooler.get("rad", 0) > q["case"].rad: out.append(["cooler", true, "The radiator is %d mm long and the roof of this case takes %d mm." % [q.cooler.rad, q["case"].rad]])
+	if q.fan.get("size", 120) == 140 and q["case"].big == 0: out.append(["fan", true, "These fans are 140 mm wide and the front of this case only has places for 120 mm."])
+	if q.roof.n > q["case"].roof: out.append(["roof", true, "The roof of this case is closed. There is no place for fans."])
+	if q.cooler.has("rad") and q["case"].rad == 0: out.append(["cooler", true, "This case has no place for a radiator."])
+	elif q.cooler.get("rad", 0) > q["case"].rad: out.append(["cooler", true, "The radiator is %d mm long and the roof of this case takes %d mm." % [q.cooler.rad, q["case"].rad]])
 	if q.cooler.has("rad") and q.roof.n > 0: out.append(["roof", true, "The radiator hangs in the roof, so there is no room for more fans there."])
 	if q.cooler.mm > q["case"].cooler: out.append(["cooler", true, "The cooler is %d mm tall and the case has room for %d mm. The side panel wouldn’t close." % [q.cooler.mm, q["case"].cooler]])
 	if q.cooler.keep < q.cpu.peak: out.append(["cooler", false, "Under full load the processor makes up to %d W of heat and this cooler handles about %d W. It works, but it gets hot and slows down." % [q.cpu.peak, q.cooler.keep]])
-	if q.gpu.mm[0] > q["case"].gpu[0]: out.append(["gpu", true, "The card is %d mm long and the case has room for %d mm." % [q.gpu.mm[0], q["case"].gpu[0]]])
+	var long: int = q["case"].gpu[0] + (10 if q.fan.get("slim", false) else 0) # slim fans leave a little more room
+	if q.gpu.mm[0] > long: out.append(["gpu", true, "The card is %d mm long and the case has room for %d mm." % [q.gpu.mm[0], long]])
 	if q.gpu.mm[1] > q["case"].gpu[1]: out.append(["gpu", true, "The card is %d mm thick and the case has room for %d mm." % [q.gpu.mm[1], q["case"].gpu[1]]])
 	if q.gpu.plug == "8x2" and q.psu.pcie < 2: out.append(["psu", true, "The card needs two 8-pin plugs and this power supply has one."])
 	if q.gpu.plug == "16" and not q.psu.hp: out.append(["psu", true, "The card needs a 16-pin plug and this power supply doesn’t have one."])
