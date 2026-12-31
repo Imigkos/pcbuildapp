@@ -97,9 +97,9 @@ func setup(game: Node3D) -> void:
 	var os := screws("os", posts, Vector3(0, 0, 1), rig, 0.55); kept["os"] = os
 	var paste := Kit.new(); paste.add(Kit.mat(0xa9b1b3, 0.3), Kit.lathe([Vector2(1, 0), Vector2(0.96, 0.35), Vector2(0.75, 0.7), Vector2(0.4, 0.92), Vector2(0, 1)], 28)); loose("paste", paste.done(), rig).position = sock(0, 0, 1.0)
 	loose("tube", M.syringe(), rig).transform = Transform3D(Basis.from_euler(Vector3(-0.45, 0.4, 0)), sock(0.1, -0.2, 1.25))
-	var tall: String = Parts.pick.cooler
-	cable("cpufan", "fan", rig, {"tower": sock(5.0, 6.1, 6.0), "twin": sock(0.3, 6.1, 6.2), "low": sock(2.0, 4.8, 5.0)}[tall], Vector3(0, 1, 0), [4, 1, 0.075, 0.17, Color("15181a"), Color("3a4247"), false]); c.cpufan.down = Vector3(0, 0, -1); c.cpufan.slack = 10.0; c.cpufan.straight = 0.6; c.cpufan.tail = 1.0
-	c.cpufan.solids = [AABB(Vector3(-40, -20, -20), Vector3(80, 80, 20 + z(0.3))), {"tower": AABB(sock(-3.5, -6.2, 3.8), Vector3(9.8, 12.4, 12)), "twin": AABB(sock(-8.2, -6.2, 4.4), Vector3(16.4, 12.4, 12)), "low": AABB(sock(-5.0, -4.6, 1.5), Vector3(10, 9.2, 5.2))}[tall]] as Array[AABB]
+	var tall: String = Parts.shape()
+	cable("cpufan", "fan", rig, {"tower": sock(5.0, 6.1, 6.0), "twin": sock(0.3, 6.1, 6.2), "low": sock(2.0, 4.8, 5.0), "liquid": sock(2.0, 4.8, 5.0)}[tall], Vector3(0, 1, 0), [4, 1, 0.075, 0.17, Color("15181a"), Color("3a4247"), false]); c.cpufan.down = Vector3(0, 0, -1); c.cpufan.slack = 10.0; c.cpufan.straight = 0.6; c.cpufan.tail = 1.0
+	c.cpufan.solids = [AABB(Vector3(-40, -20, -20), Vector3(80, 80, 20 + z(0.3))), {"tower": AABB(sock(-3.5, -6.2, 3.8), Vector3(9.8, 12.4, 12)), "twin": AABB(sock(-8.2, -6.2, 4.4), Vector3(16.4, 12.4, 12)), "low": AABB(sock(-5.0, -4.6, 1.5), Vector3(10, 9.2, 5.2)), "liquid": AABB(sock(-3.8, -3.8, 1.5), Vector3(7.6, 7.6, 4.2))}[tall]] as Array[AABB]
 	# case parts
 	var th := screws("th", [Vector3(M.X0 - 0.05, M.Y1 - 3, M.Z1 - 1.5), Vector3(M.X0 - 0.05, M.Y0 + 3, M.Z1 - 1.5)], Vector3(-1, 0, 0), pc, 0.4, true)
 	var tb := screws("tb", [Vector3(M.X0 - 0.05, M.Y1 - 3, M.Z0 + 1.1), Vector3(M.X0 - 0.05, M.Y0 + 3, M.Z0 + 1.1)], Vector3(-1, 0, 0), pc, 0.4, true)
@@ -151,7 +151,7 @@ func setup(game: Node3D) -> void:
 	var new_plug: bool = Parts.of("gpu").plug == "16"
 	cable("gpu", "gpu" if new_plug else "pcie", pc, Vector3(9.4, M.SHROUD - 0.1, 6.55), Vector3(0, 1, 0), [6, 2, 0.17, 0.33] if new_plug else [4, 2, 0.17, 0.42])
 	var rear := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
-	cable("screen", "screen", pc, Vector3(-62, -5.4 + dy, 16), Vector3(1, 0, 0), [1, 1, 0.42, 0.1, Color("15181a"), Color("15181a"), false]); cable("mains", "mains", pc, Vector3(-62, -5.4 + dy, 30), Vector3(1, 0, 0), [1, 1, 0.55, 0.1, Color("15181a"), Color("15181a"), false])
+	cable("screen", "screen", pc, Vector3(-58, -5.4 + dy, -14), Vector3(1, 0, 0), [1, 1, 0.42, 0.1, Color("15181a"), Color("15181a"), false]); cable("mains", "mains", pc, Vector3(-58, -5.4 + dy, -3), Vector3(1, 0, 0), [1, 1, 0.55, 0.1, Color("15181a"), Color("15181a"), false])
 	for q in ["screen", "mains"]: c[q].side0 = Vector3(0, 0, 1); c[q].front = 99.0; c[q].tail = 4.0; c[q].straight = 1.0; c[q].solids = [AABB(Vector3(-99, -40 + dy, -60), Vector3(160, 34.2, 140))] as Array[AABB]
 	for i in 3: loose("tie%d" % i, M.tie(), pc)
 

@@ -55,7 +55,8 @@ func _soft(size: Vector2, tint: Color) -> MeshInstance3D:
 	var q := QuadMesh.new(); q.size = size; q.material = m; var n := MeshInstance3D.new(); n.mesh = q; n.layers = 1; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n); return n
 
 
-func show_page(mode: String, data := {}) -> void: display.go(mode, data)
+func show_page(mode: String, data := {}) -> void:
+	view.size = Vector2i(1280, 720) if g.phone.look < 3 else Vector2i(960, 540); display.go(mode, data)
 func off() -> void: display.go("off")
 
 ## Where the camera goes to read it.

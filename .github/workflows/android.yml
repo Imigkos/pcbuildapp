@@ -74,8 +74,9 @@ jobs:
           mkdir -p out
           sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.6.${{ github.run_number }}\"|" game/export_presets.cfg
           ~/godot/godot --headless --path game --import
+          ~/godot/godot --headless --path game -s ../tools/perf_check.gd | grep -E 'WRONG|PERF OK' | tee perf.log; grep -q 'PERF OK' perf.log
           play() { env "$@" TOUCH=1 timeout 240 ~/godot/godot --headless --path game --audio-driver Dummy --fixed-fps 60 2>&1 | tee play.log; grep -q "TOUCH OK" play.log; if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" play.log; then return 1; fi; }
-          for n in 0 1 2 3 4 5 6 7; do play PART=$n; done
+          for n in $(seq 0 23); do play PART=$n; done
           play SKIP=1; play PRACTICE=1; play FAULT=1
           ~/godot/godot --headless --path game --export-release Android ../out/pc-bench.apk 2>&1 | tee export.log
           test -s out/pc-bench.apk
