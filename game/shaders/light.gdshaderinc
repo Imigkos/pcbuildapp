@@ -79,11 +79,12 @@ vec3 lit(vec3 p, vec3 n, vec3 v, vec3 base, float rough, float metal, float occ,
 	s = max(s, 0.1); // light bounced around the room keeps shadows open
 	float soft = mix(1.0, occ, 0.55);
 	vec3 round_about = max(vec3(0.267, 0.270, 0.267) + vec3(-0.094, -0.081, -0.069) * n.x + 0.244 * n.y + vec3(0.172, 0.164, 0.155) * n.z, 0.03);
-	vec3 light = vec3(1.25, 1.206, 1.137) * (max(nk, 0.0) * s * soft * dim) + vec3(0.396, 0.484, 0.55) * (max(dot(n, LAMP_B), 0.0) * soft * (1.0 - 0.3 * power)) + round_about * (occ * (1.0 - 0.32 * power)) + own;
+	vec3 from_behind = vec3(0.85, 0.89, 0.93) * max(-n.z, 0.0); // a soft lamp behind the PC, so work on the cable side is easy to see. The front never catches it
+	vec3 light = vec3(1.25, 1.206, 1.137) * (max(nk, 0.0) * s * soft * dim) + vec3(0.396, 0.484, 0.55) * (max(dot(n, LAMP_B), 0.0) * soft * (1.0 - 0.3 * power)) + (round_about + from_behind) * (occ * (1.0 - 0.32 * power)) + own;
 	float nv = clamp(dot(n, v), 0.0, 1.0);
 	vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); // how much a finish reflects at this angle
 	float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 ab = vec2(-1.04, 1.04) * a + r.zw;
-	vec3 mirror = (textureLod(lamps, reflect(-v, n), rough * 4.0).rgb + 0.05) * (mix(0.5, 1.0, s) * occ * (1.0 - 0.4 * power)) + own * 0.35;
+	vec3 mirror = (textureLod(lamps, reflect(-v, n), rough * 4.0).rgb + 0.05 + from_behind * 0.16) * (mix(0.5, 1.0, s) * occ * (1.0 - 0.4 * power)) + own * 0.35;
 	return on_screen(roll_off(base * (1.0 - metal) * light + mirror * (mix(vec3(0.04), base, metal) * ab.x + ab.y)));
 }
 

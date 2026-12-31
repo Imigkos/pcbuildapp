@@ -147,6 +147,7 @@ func _pages(where: String) -> void:
 			if g.act is Faults.Boot: break
 			g.look = g.want.duplicate(); if g.act is Acts.Show: g.act.tick(g.act.secs * 0.5)
 			for q in 40:
+				if not g.act is Acts.Show: g.act.tick(0.0167) # parts first glide to where they wait
 				for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
 			await _shot(where, "%s%02d" % [role, n])
 			g.act.finish(); g._next()
