@@ -12,6 +12,8 @@ func _init() -> void:
 		want(o.gpu_c < 88, "the card is too hot in a sound PC: %d" % o.gpu_c)
 		for m in [["film", "on"], ["cpufan", "out"]]:
 			var h := Perf.of(b, {m[0]: m[1]}); want(h.cpu_c > o.cpu_c, "%s makes no difference" % m[0]); want(h.score <= o.score, "%s makes it faster" % m[0]); print("   %s: %d C, score %d, %s at %d s" % [m[0], h.cpu_c, h.score, h.stop, h.stop_at])
+		var i := Perf.of(b, {"screen": 0}); want(i.igpu == Parts.LIST.cpu[b.cpu].igpu, "picture from the processor"); want(not i.igpu or i.fps < 12, "the processor draws too fast: %d" % i.fps)
+		want(Perf.of(b, {}, {"gpu": "worn"}).gpu_c > 90, "a worn card stays cool"); want(Perf.of(b, {"film": "on"}).healthy_score == o.score, "healthy score")
 		want(Perf.of(b, {"dir0": "back", "rear": "out"}).case_c > o.case_c, "bad airflow makes no difference")
 		for k in [["cooler", "dry"], ["cooler", "worn"], ["psu", "weak"], ["gpu", "crash"], ["gpu", "artifacts"], ["ram", "errors"], ["gpu", "worn"], ["fan", "worn"]]:
 			var h := Perf.of(b, {}, {k[0]: k[1]}); print("   %s %s: cpu %d, gpu %d, score %d, %s at %d s" % [k[0], k[1], h.cpu_c, h.gpu_c, h.score, h.stop, h.stop_at])
