@@ -1,14 +1,13 @@
 # The workshop version (0.6): who builds what
 
-Three threads work at the same time. Each one owns its files and only adds short hooks elsewhere. Branch from `claude/project-thread-x50ub2`, merge it often, and message the app thread when something is ready to join. Small, working merges beat one big one.
+Four threads work at the same time. Each one owns its files and only adds short hooks elsewhere. Branch from `claude/project-thread-x50ub2`, merge it often, and message the app thread when something is ready to join. Small, working merges beat one big one.
 
 | Thread | Owns | Builds |
 |---|---|---|
-| App (`x50ub2`) | `main.gd`, `work.gd`, `phone.gd`, `perf.gd`, `acts.gd`, saving, release | Workshop with places for PCs, clients, jobs, money, buying, delivery, merging |
-| Monitor (`r97h6d`) | `faults.gd`, `monitor.gd`, the "First start" step | A real-looking screen, benchmark, crashes, broken parts and replacing them by hand |
-| Parts | `parts.gd`, `models.gd`, `names.json`, `screens.gd` (shop, options, info), part icons, cable kinds | Many more parts, cases, fans, cables, icons, an info page per part |
-
-`build.gd`: the parts thread adds steps for new kinds of part and cable, the monitor thread adds only repair steps in `faults.gd`.
+| App (`x50ub2`) | `perf.gd`, `acts.gd`, `phone.gd`, `kit.gd`, shaders, the workflow, `README.md` | How PCs behave, speed on weak phones, joining everything, releases |
+| Workshop | `shop.gd`, `workshop.gd`, `swap.gd`, front page and job hooks in `main.gd`, saving | Places for 1 or 2 PCs, clients, budgets, money, buying, taking a bad part out and putting the new one in by hand, delivery |
+| Monitor | `monitor.gd`, `faults.gd`, the BIOS page in `main.gd` | A real-looking screen, benchmark, crashes, how each broken part shows itself, finding out which part it is |
+| Parts | `parts.gd`, `models.gd`, `names.json`, `screens.gd`, `icons.gd`, new steps in `build.gd` | Many more parts, cases, fans, cables, icons, an info page per part |
 
 ## Shared data
 
@@ -33,8 +32,9 @@ Three threads work at the same time. Each one owns its files and only adds short
 
 ## Hooks
 
-- `g.buy(role, done)`: the monitor thread calls this when a broken part has to be replaced. The app opens the shop for that role, takes the money, sets `Parts.pick[role]` and calls `done.call(id)`, or `done.call("")` when the player backs out. Outside a job it is free.
-- `Screens.options(g, pick, role, done, budget)`: the app calls this for `buy`. `done.call(id)`. A budget below 0 means no limit.
+- `g.buy(role, done)`: opens the shop for one role, within the client's budget. `done.call(id)`, or `done.call("")` when the player backs out. The workshop thread fills it in; now it gives the same part for free.
+- `g.swap(role)`: the monitor thread calls this from `Faults.Boot` when the player says which part is bad. The workshop thread fills it in: buy, take the old one out, fit the new one, clear `faults.broken[role]`, then back to "Try to start it again". Now it only clears the fault.
+- `Screens.options(g, pick, role, done, budget)`: the parts thread makes this form, the workshop thread calls it. A budget below 0 means no limit.
 - `Icons.of(role, id) -> Texture2D`: a small picture of a part, made once and kept.
 - `g.tested(result)`: the monitor calls this after every benchmark with `Perf.of(...)` plus `"done": true` when it ran to the end.
 - `Faults.symptom()` keeps its form. Broken parts and mistakes can be there together; the first one the board would trip over shows first.

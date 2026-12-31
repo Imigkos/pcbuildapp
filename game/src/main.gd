@@ -77,7 +77,7 @@ func _ready() -> void:
 # ---------- the build ----------
 ## The guided build and the practice build are kept apart.
 func _kept(mode: String) -> Dictionary:
-	var f := ConfigFile.new(); var ok := f.load("user://save.cfg") == OK; var o := {"pick": Parts.READY.duplicate(), "step": 0, "made": {}, "missed": {}}
+	var f := ConfigFile.new(); var ok := f.load("user://save.cfg") == OK; var o := {"pick": Parts.READY.duplicate(), "step": 0, "made": {}, "broken": {}, "missed": {}}
 	if not ok: return o
 	for k in o: o[k] = f.get_value(mode, k, o[k])
 	for r in Parts.ROLES:
@@ -88,12 +88,12 @@ func _kept(mode: String) -> Dictionary:
 func _save() -> void:
 	if hunting: return
 	var f := ConfigFile.new(); f.load("user://save.cfg"); var m := "practice" if practice else "build"
-	f.set_value(m, "step", index); f.set_value(m, "pick", Parts.pick); f.set_value(m, "made", faults.made); f.set_value(m, "missed", missed); f.save("user://save.cfg")
+	f.set_value(m, "step", index); f.set_value(m, "pick", Parts.pick); f.set_value(m, "made", faults.made); f.set_value(m, "broken", faults.broken); f.set_value(m, "missed", missed); f.save("user://save.cfg")
 
 
 ## The finished PC, running, behind the title.
 func front_page() -> void:
-	index = -1; practice = false; hunting = false; quiet = false; act = null; faults.made.clear(); show_case(); _skip_to(build.steps.size()); to_case(1.0); _power_now(1.0)
+	index = -1; practice = false; hunting = false; quiet = false; act = null; faults.made.clear(); faults.broken.clear(); show_case(); _skip_to(build.steps.size()); to_case(1.0); _power_now(1.0)
 	want = whole(); look = want.duplicate()
 	title.text = "Build a PC"; hint.text = "One complete PC, %d steps, every one by hand and in the real order." % build.steps.size(); tip.visible = false
 	report.visible = true; count.text = ""; line.size.x = 0; buttons()
@@ -140,18 +140,18 @@ func _pressed_again() -> void:
 
 func resume(mode: String) -> void:
 	var was := _kept(mode); practice = mode == "practice"; hunting = false; missed = was.missed
-	Parts.apply(was.pick); faults.made = was.made; start_at(was.step)
+	Parts.apply(was.pick); faults.made = was.made; faults.broken = was.broken; start_at(was.step)
 
 ## A new build from the first step.
-func begin_with(pick: Dictionary) -> void: practice = false; hunting = false; missed = {}; Parts.apply(pick); faults.made = {}; start_at(0)
+func begin_with(pick: Dictionary) -> void: practice = false; hunting = false; missed = {}; Parts.apply(pick); faults.made = {}; faults.broken = {}; start_at(0)
 
 func start_practice() -> void:
 	var was := _kept("practice")
 	if was.step > 0 and was.step < build.steps.size(): resume("practice"); return
-	practice = true; hunting = false; missed = {}; faults.made = {}; start_at(0)
+	practice = true; hunting = false; missed = {}; faults.made = {}; faults.broken = {}; start_at(0)
 
 func start_hunt() -> void:
-	practice = false; hunting = true; missed = {}; faults.made = {}; last_fault = faults.plant(last_fault); start_at(step_of("First start"))
+	practice = false; hunting = true; missed = {}; faults.made = {}; faults.broken = {}; last_fault = faults.plant(last_fault); start_at(step_of("First start"))
 	title.text = "Find the fault"; count.text = ""; tip.text = "Somebody built this PC and it isn’t right. Start it, look at what it does, then find the cause."
 	for a in build.steps[index].acts.slice(0, 2): a.finish()
 	act_i = 2; _begin()
@@ -302,6 +302,11 @@ func see(on: bool) -> void: get_viewport().disable_3d = not on
 
 ## A new part for one role. Free outside a job. done gets the part's id, or "" when the player backs out.
 func buy(role: String, done: Callable) -> void: done.call(Parts.pick[role])
+
+## Replace a bad part by hand, then try the PC again.
+func swap(role: String) -> void:
+	buy(role, func(id: String):
+		if id != "": Parts.pick[role] = id; faults.broken.erase(role); _save())
 
 ## The monitor reports every benchmark here.
 func tested(_result: Dictionary) -> void: pass
