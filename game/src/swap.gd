@@ -23,7 +23,15 @@ var b: Build
 var f: Faults
 
 
+var wet := Parts.liquid() ## a pump on the processor, with hoses to a radiator under the roof
+
+
 func _init(game: Node3D) -> void: g = game; b = g.build; f = g.faults
+
+
+## Some cards take two plugs.
+func _second_out() -> Array: return [_unplug("gpu2", "And its second plug.")] if b.c.has("gpu2") else []
+func _second_in() -> Array: return [_plug("gpu2")] if b.c.has("gpu2") else []
 
 
 # ---------- finding what the build already knows ----------
@@ -66,13 +74,14 @@ func _off(id: String, hint: String, out: Vector3, v: Dictionary, more := {}) -> 
 ## Parts that aren't there yet: nothing of them may be seen until it is their turn.
 func _hide(ids: Array) -> void:
 	for id in ids:
+		if (id as String).begins_with("plug_") and not b.p.has(id): continue
 		if b.p.has(id): b.p[id].visible = false
 		if (id as String).begins_with("plug_"): b.c[(id as String).trim_prefix("plug_")].visible = false
 		if b.p.has(id + "0") and not b.p.has(id): for i in 9: if b.p.has("%s%d" % [id, i]): b.p["%s%d" % [id, i]].visible = false
 
 
 ## Groups of screws that must stay loose pieces, because they may have to come out.
-static func keeps(q: Build) -> Array: return ["gs", "os", "ps", "cs", "ds", "fs", "ms"].map(func(id): return q.p.get(id + "0")).filter(func(n): return n != null)
+static func keeps(q: Build) -> Array: return ["gs", "os", "ps", "cs", "ds", "fs", "ms", "rs"].map(func(id): return q.p.get(id + "0")).filter(func(n): return n != null)
 
 
 # ---------- the camera inside the case ----------
@@ -87,14 +96,15 @@ func out(role: String) -> Array:
 		"ram":
 			var v := _cam("ram") if f.homes.has("ram") else _socket_view(); var tap = b.steps[b.steps.map(func(s): return s.title).find("Fit the memory")].acts[0]
 			return [[tap, v, func(): tap.hint = "Open the four white latches."], _off("ram0", "Pull the first stick straight out.", Vector3(0, 0, 8), v), _off("ram1", "And the second one. They were sold as a pair, so both get replaced.", Vector3(0, 0, 8), v)]
-		"cooler", "paste": return _cooler_out()
+		"cooler": return _cooler_out(true)
+		"paste": return _cooler_out()
 		"cpu":
 			var v := _socket_view(); var l := _cooler_out()
 			l.append([b.swing("lever", "Pull the metal lever up.", 0.0, -2.0, Vector3(0, -5.2, 0.2), {"heavy": 0.2}), v, func(): b.p.paste.visible = false])
 			if Parts.framed(): l.append([b.swing("cover", "Lift the metal frame.", 0.0, -1.95, Vector3(0.9, -5.7, 0.1), {"heavy": 0.1, "clip": "tick"}), v, Callable()])
 			l.append(_off("cpu", "Lift the processor out by its edges.", Vector3(0, 0, 8), v)); return l
 		"psu":
-			var l := [_unplug("mains", "Always pull the wall cable first."), _unplug("main", "All cables of the old supply come out too. Never mix cables from two supplies. First the wide one."), _unplug("cpu", "The processor’s cable."), _unplug("gpu", "And the graphics card’s cable.")]
+			var l := [_unplug("mains", "Always pull the wall cable first."), _unplug("main", "All cables of the old supply come out too. Never mix cables from two supplies. First the wide one."), _unplug("cpu", "The processor’s cable."), _unplug("gpu", "And the graphics card’s cable.")] + _second_out()
 			l.append(_loosen("ps", "Undo the four screws at the back.")); var a = _place("psu")
 			l.append(_off("psu", "Now pull the old power supply out on the cable side.", Vector3(0, 0, -20), _home(a), {"after": func(): _hide(["mod0", "mod1", "mod2", "backcables"])})); return l
 		"drive":
@@ -105,6 +115,7 @@ func out(role: String) -> Array:
 		"fan": return [_unplug("rear", "Pull the back fan’s plug off the board."), _loosen("fs", "Undo its four screws."), _off("rearfan", "Take the fan out.", Vector3(1, 0, 14), _home(_place("rearfan")))]
 		"board":
 			var l := _card_out(true)
+			if wet: l.append_array(_cooler_out(true))
 			l.append_array([_unplug("main", "Now everything that ties the board to the case. First the big plug."), _unplug("cpu", "The processor’s plug, top left."), _loosen("ms", "The small plugs come off as well. Then undo the board’s screws.")])
 			l[-1][2] = func():
 				for id in b.c: if not id in ["cpufan", "screen", "mains", "gpu"]: _hide(["plug_" + id])
@@ -113,51 +124,65 @@ func out(role: String) -> Array:
 
 
 func _card_out(for_good: bool) -> Array:
-	return [_unplug("screen", "Pull the monitor’s cable out." if for_good else "The graphics card sits over the drive, so it has to come out first. Pull the monitor’s cable."), _unplug("gpu", "Press the latch and pull the card’s power plug straight out."), _loosen("gs", "Undo the card’s two screws."),
+	return [_unplug("screen", "Pull the monitor’s cable out." if for_good else "The graphics card sits over the drive, so it has to come out first. Pull the monitor’s cable."), _unplug("gpu", "Press the latch and pull the card’s power plug straight out.")] + _second_out() + [_loosen("gs", "Undo the card’s two screws."),
 		_off("gpu", "Press the latch at the end of the slot, then pull the card straight out.", Vector3(0, 0, 15), _home(_place("gpu")), {"clip": "snap"})]
 
 func _card_in(hint: String) -> Array:
-	return [_in("gpu", {}, hint), _fasten("gs", "Fasten its bracket with two screws."), _plug("gpu", "Give the card its power. Leave no gap."), _plug("screen", "And the monitor back into the graphics card.")]
+	return [_in("gpu", {}, hint), _fasten("gs", "Fasten its bracket with two screws."), _plug("gpu", "Give the card its power. Leave no gap.")] + _second_in() + [_plug("screen", "And the monitor back into the graphics card.")]
 
-func _cooler_out() -> Array:
+## A radiator only has to come down when the whole cooler goes.
+func _cooler_out(all := false) -> Array:
 	var v: Dictionary = f.homes["cooler"][2]
+	if wet:
+		var l := [_unplug("pump", "Pull the pump’s small plug off AIO_PUMP.")]
+		if all: l.append(_unplug("cpufan", "And the plug of the radiator’s fans, next to it."))
+		l.append_array([_loosen("os", "Undo the pump’s four screws, a little at a time for real.", v), _off("cooler", "Twist the pump a little and pull it off. Old paste sticks.", Vector3(0, 0, 14), v)])
+		if all: l.append_array([_loosen("rs", "Undo the radiator’s four screws on top."), _off("rad", "Take the radiator out from under the roof.", Vector3(0, -2.5, 17), _home(_place("rad")))])
+		return l
 	return [_unplug("cpufan", "Pull the cooler’s fan plug off CPU_FAN."), _loosen("os", "Undo the cooler’s four screws, a little at a time for real.", v), _off("cooler", "Twist it a little and pull it off. Old paste sticks.", Vector3(0, 0, 14), v)]
 
 
+## What a cooler consists of, for hiding it.
+func _cooler_bits(all: bool) -> Array: return ["cooler", "os", "plug_pump" if wet else "plug_cpufan"] + (["rad", "rs", "plug_cpufan"] if wet and all else [])
+
 ## Paste and cooler. A new cooler still has its film on, and so has one where somebody forgot it.
-func _cooler_in(film: bool) -> Array:
+func _cooler_in(film: bool, all := false) -> Array:
 	var p := b.p; var v: Dictionary = f.homes["cooler"][2]; var held := Transform3D(Basis(Vector3(1, 0, 0), PI), Vector3(-5, 22, 24.0)); var l := []; var S := M.SOCKET
+	if wet and all: l.append_array([_in("rad"), _fasten("rs", "Fasten it from above with four screws.")])
 	if film: l.append([f.acts["film"], b.view(Vector3(-5, 22, 24), 0.1, 0.1, 54), func(): p.cooler.visible = true; p.cooler.transform = held; p.film.visible = true])
 	l.append([b._fill(Acts.Paste.new(), {"blob": p.paste, "tube": p.tube, "hint": "The old paste is wiped off. Hold your thumb down to squeeze out a fresh pea."}, {}), _socket_view(), func(): p.cooler.visible = false])
-	l.append([b.place("cooler", "Push the cooler straight onto the paste.", b.move(S.x, S.y, b.z(1.02)), Vector3(0, 0, 14), {"heavy": 0.2, "clip": "thunk", "aside": Vector2(0.6, 0.6), "on_done": func(): p.paste.visible = false}), v, Callable()])
-	l.append(_fasten("os", "Fasten the four screws.", v)); l.append(_plug("cpufan", "Its fan goes back on CPU_FAN.")); return l
+	l.append([b.place("cooler", "Press the pump straight onto the paste, with its hoses towards the memory." if wet else "Push the cooler straight onto the paste.", b.move(S.x, S.y, b.z(1.02)), Vector3(0, 0, 14), {"heavy": 0.2, "clip": "thunk", "aside": Vector2(0.6, 0.6), "on_done": func(): p.paste.visible = false}), v, Callable()])
+	l.append(_fasten("os", "Fasten the four screws.", v))
+	if wet: l.append(_plug("pump"))
+	if not wet or all: l.append(_plug("cpufan", "The radiator’s fans go onto CPU_FAN." if wet else "Its fan goes back on CPU_FAN."))
+	return l
 
 
 # ---------- putting in ----------
 ## Called on the fresh scene, where everything already sits in its place.
 func into(role: String) -> Array:
 	match role:
-		"gpu": _hide(["gpu", "gs", "plug_gpu", "plug_screen"]); return _card_in("Drag the new card onto the long steel slot, then let go.")
+		"gpu": _hide(["gpu", "gs", "plug_gpu", "plug_gpu2", "plug_screen"]); return _card_in("Drag the new card onto the long steel slot, then let go.")
 		"ram":
 			_hide(["ram0", "ram1"]); var v := _cam("ram"); var l := []; var acts: Array = _step(_place("ram0")).acts
 			for i in range(1, 5): l.append([acts[i], v, Callable()])
 			l[0][2] = func(): for i in 4: b.p["latch%d" % i].rotation.x = -0.55 if i % 2 == 0 else 0.55
 			return l
-		"cooler": _hide(["cooler", "os", "plug_cpufan"]); return _cooler_in(true)
-		"paste": _hide(["cooler", "os", "plug_cpufan"]); return _cooler_in(f.made.has("film"))
+		"cooler": _hide(_cooler_bits(true)); return _cooler_in(true, true)
+		"paste": _hide(_cooler_bits(false)); return _cooler_in(f.made.has("film"))
 		"cpu":
-			_hide(["cooler", "os", "plug_cpufan", "cpu"]); var v := _socket_view(); var l := [_in("cpu", v)]; l[0][2] = func():
+			_hide(_cooler_bits(false) + ["cpu"]); var v := _socket_view(); var l := [_in("cpu", v)]; l[0][2] = func():
 				b.p.lever.rotation.x = -2.0
 				if Parts.framed(): b.p.cover.rotation.x = -1.95
 			_place("cpu").turns = 2
 			for a in b.steps[2].acts: if a is Acts.Swing: l.append([a, v, Callable()])
 			return l + _cooler_in(f.made.has("film"))
 		"psu":
-			var l := [_in("psu")]; var mods := ["mod0", "mod1", "mod2"]; _hide(["psu", "ps", "backcables", "plug_mains", "plug_main", "plug_cpu", "plug_gpu"] + mods)
+			var l := [_in("psu")]; var mods := ["mod0", "mod1", "mod2"]; _hide(["psu", "ps", "backcables", "plug_mains", "plug_main", "plug_cpu", "plug_gpu", "plug_gpu2"] + mods)
 			for id in mods: if _place(id) != null: l.append(_in(id))
-			l.append_array([_fasten("ps", "Fasten it with four screws from the back."), _plug("cpu", "The new supply’s own cables. First the processor, top left."), _plug("main", "The wide 24-pin plug goes on the right edge."), _plug("gpu", "Then the graphics card."), _plug("mains", "And last the wall cable.")]); return l
+			l.append_array([_fasten("ps", "Fasten it with four screws from the back."), _plug("cpu", "The new supply’s own cables. First the processor, top left."), _plug("main", "The wide 24-pin plug goes on the right edge."), _plug("gpu", "Then the graphics card.")] + _second_in() + [_plug("mains", "And last the wall cable.")]); return l
 		"drive":
-			_hide(["ssd", "ssdcover", "cs", "ds", "gpu", "gs", "plug_gpu", "plug_screen"]); var v := _drive_view(); var acts: Array = _step(_place("ssd")).acts; var l := []
+			_hide(["ssd", "ssdcover", "cs", "ds", "gpu", "gs", "plug_gpu", "plug_gpu2", "plug_screen"]); var v := _drive_view(); var acts: Array = _step(_place("ssd")).acts; var l := []
 			for a in acts.slice(2, 8):
 				if not a is Acts.Peel: l.append([a, v, Callable()])
 			return l + _card_in("Now the graphics card goes back in.")
@@ -166,7 +191,8 @@ func into(role: String) -> Array:
 
 
 ## A new board means building half the PC again. These steps are done by hand; the rest is still in the case.
-const BOARD_ROUTE := ["Open the processor socket", "Place the processor", "Close the socket", "Fit the SSD", "Fit the memory", "Fit the cooler’s bracket", "Peel and paste", "Mount the cooler", "Plug in the cooler’s fan", "Mount the board",
+const BOARD_ROUTE := ["Open the processor socket", "Place the processor", "Close the socket", "Fit the SSD", "Fit the memory", "Fit the cooler’s bracket", "Fit the radiator", "Plug in the pump and its fans", "Peel and paste", "Mount the cooler", "Plug in the cooler’s fan", "Mount the board",
 	"Give the processor power", "Give the board power", "Plug in the case fans", "Connect the front of the case", "Fit the graphics card", "Give the card power", "Connect the outside", "First start"]
 
-func route() -> Array: return BOARD_ROUTE.filter(func(t): return b.steps.any(func(s): return s.title == t)).map(func(t): return g.step_of(t))
+func route() -> Array:
+	return range(g.build.steps.size()).filter(func(i): return g.build.steps[i].title in BOARD_ROUTE) # the order depends on the parts

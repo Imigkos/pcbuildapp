@@ -45,12 +45,12 @@ func setup(game: Node3D) -> void:
 			var v: Dictionary = a.view if not a.view.is_empty() else s.view
 			if a is Acts.Place: homes[id] = [a.node.get_parent(), a.to.origin, v]
 	var S := M.SOCKET; var rig: Node3D = g.rig
-	homes["cpufan"][2] = b.view(Vector3(-6.5, 34.0, -5), 0.25, 0.42, 46)
+	homes["cpufan"][2] = b.view(Vector3(-9.6, 33.0, -6), 0.16, -0.32, 44) if Parts.liquid() else b.view(Vector3(-6.5, 34.0, -5), 0.25, 0.42, 46)
 	homes["ram"] = [rig, Vector3(0.65, M.SLOT_Y + 3.0, b.z(4)), b.view(Vector3(0.8, 25.5, -6), 0.62, 0.34, 40)]
 	homes["cooler"] = [rig, Vector3(S.x, S.y - 1.0, b.z(2)), b.view(Vector3(-7, 25, 0), 0.75, 0.10, 64)]
 	edge = Kit.new().box(Kit.mat(0x2f7fd0, 0.25), 5.4, 5.6, 0.05, S.x, S.y + 0.3, b.z(1.02)).box(Mat.CORAL, 1.2, 0.9, 0.06, S.x + 1.6, S.y + 3.4, b.z(1.02)).done(); edge.visible = false; rig.add_child(edge)
 	looks["cooler"] = b.view(Vector3(S.x + 0.4, S.y + 1.4, b.z(1.0)), 0.30, 0.95, 17)
-	looks["cpufan"] = b.view(Vector3(-9.4, 34.2, -7.6), 0.16, 0.33, 24)
+	looks["cpufan"] = b.view(Vector3(-9.6, 34.0, -7), 0.16, -0.30, 27) if Parts.liquid() else b.view(Vector3(-9.4, 34.2, -7.6), 0.16, 0.33, 24)
 	homes["rear"][2] = b.view(Vector3(-14.6, 20.4, -7.5), -0.02, 0.42, 40)
 	for i in [1, 2]:
 		if homes.has("fan%d" % i): homes["fan%d" % i][2] = b.view(Vector3(-3.0, M.BOARD_LOW + 2.0, -7), 0.0, 0.16, 36)

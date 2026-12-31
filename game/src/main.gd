@@ -168,7 +168,7 @@ func start_practice() -> void:
 	practice = true; hunting = false; missed = {}; faults.made = {}; faults.broken = {}; start_at(0)
 
 func start_hunt() -> void:
-	practice = false; hunting = true; missed = {}; faults.made = {}; faults.broken = {}; last_fault = faults.plant(last_fault); start_at(step_of("First start"))
+	practice = false; hunting = true; missed = {}; faults.made = {}; faults.broken = {}; last_fault = faults.plant(last_fault); start_at(0, "First start")
 	title.text = "Find the fault"; count.text = ""; tip.text = "Somebody built this PC and it isn’t right. Start it, look at what it does, then find the cause."
 	for a in build.steps[index].acts.slice(0, 2): a.finish()
 	act_i = 2; _begin()
@@ -210,9 +210,12 @@ func _ask_next(i: int) -> void:
 
 
 ## Build state is easiest to trust from a clean start, so the scene is made anew and stepped forward.
-func start_at(i: int) -> void:
+## Which step a title is depends on the parts, so give the title when they may have changed.
+func start_at(i: int, name := "") -> void:
 	finished = false; _wait = 0.0; act = null; rush = 0.0; monitor.off(); monitor.visible = false
-	_reset_parts(); _skip_to(i)
+	_reset_parts()
+	if name != "": i = step_of(name)
+	_skip_to(i)
 	if i > _case_step(): pc.visible = true; index = i; to_case(1.0)
 	else: _to_table()
 	_power_now(0.0); report.visible = false; _enter(i)

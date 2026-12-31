@@ -217,7 +217,7 @@ func start(j: Dictionary) -> void:
 
 ## The finished PC, open and switched off, ready to be tried.
 func bench() -> void:
-	var j: Dictionary = g.job; g.hunting = j.is_empty() or not _building(j); g.start_at(g.step_of("First start"))
+	var j: Dictionary = g.job; g.hunting = j.is_empty() or not _building(j); g.start_at(0, "First start")
 	for a in g.build.steps[g.index].acts.slice(0, 2): a.finish()
 	if g.hunting: g.count.text = ""; _no_line()
 	_try()
@@ -325,10 +325,10 @@ func _fit_in(j: Dictionary) -> void:
 	if role == "paste" and j.broken.get("cooler") == "dry": j.broken.erase("cooler")
 	Parts.apply(j.pick); g.faults.bench = null
 	if role == "board": # a new board is half a new PC
-		j.fit = {}; made.clear(); g.route = Swap.new(g).route(); g.hunting = false; g.start_at(g.route.pop_front()); return
+		j.fit = {}; made.clear(); g._reset_parts(); g.route = Swap.new(g).route(); g.hunting = false; g.start_at(g.route.pop_front()); return
 	if role == "ram": made.erase("ram0"); made.erase("ram1")
 	if role == "cooler": made.erase("film")
-	var was: bool = g.hunting; var title: String = g.title.text; g.start_at(g.step_of("First start")); g.hunting = was; g.title.text = title; g.count.text = ""; g.tip.visible = false; _no_line()
+	var was: bool = g.hunting; var title: String = g.title.text; g.start_at(0, "First start"); g.hunting = was; g.title.text = title; g.count.text = ""; g.tip.visible = false; _no_line()
 	for a in g.build.steps[g.index].acts.slice(0, 2): a.finish()
 	var list := Swap.new(g).into(role); made.erase("film") if role in ["cpu", "paste"] else null
 	g.faults.edge.visible = false

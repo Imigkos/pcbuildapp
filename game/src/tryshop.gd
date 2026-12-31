@@ -1,6 +1,6 @@
 extends "res://src/tryout.gd"
 ## Desktop checks for the workshop. TOUCH=1 with WORK=1 checks the money rules, then changes every kind of part by hand and hands a PC over.
-## SHOP=folder saves pictures of the pages. ROLE=gpu,psu picks which parts to change.
+## SHOP=folder saves pictures of the pages. ROLE=gpu,psu picks which parts to change, PART=13 the PC, TO=aioB what to put in.
 
 var w: Workshop
 
@@ -61,7 +61,7 @@ func _change(role: String, pick: Dictionary) -> bool:
 	s.offers[0] = j; w.open(); w.client(j); await w._accept(j); w.start(j); await _wait(3)
 	if not g.act is Faults.Boot: return _fail("not at the first start")
 	g.replace_part(); await _wait(2); (g.page.find_child(role, true, false) as Control).get_meta("tap").call()
-	if role != "paste": (g.page.find_child(pick[role], true, false) as Control).get_meta("tap").call(); await _wait(2); _press("Choose"); await _wait(2); _press("Go")
+	if role != "paste": (g.page.find_child(OS.get_environment("TO") if OS.get_environment("TO") != "" else pick[role], true, false) as Control).get_meta("tap").call(); await _wait(2); _press("Choose"); await _wait(2); _press("Go")
 	await _wait(2)
 	var n := 0
 	while not (g.act is Faults.Boot):
@@ -123,6 +123,7 @@ func _pages(where: String) -> void:
 	s.done = 3; s.stars = [5, 4, 5]; s.money = 420; s.spaces = 2; s.shelf = [["ram", "ram"]]; s.offers.clear(); s.fill(); var k: Dictionary = s.offers[2]; await w._accept(k); w.open(); await _shot(where, "workshop")
 	var b: Dictionary = s.make("build"); w.choose(b, b.pick, true); await _shot(where, "choose")
 	w.start(j); g.look = g.want.duplicate(); await _shot(where, "bench"); g.replace_part(); await _shot(where, "which"); w.buy("gpu", func(_q): pass); await _shot(where, "buy"); g.close_page()
+	if OS.get_environment("PART") != "": j.pick = Parts.whole(Parts.samples()[int(OS.get_environment("PART"))]); j.made = {}
 	for role in OS.get_environment("ROLE").split(",", false):
 		w.start(j); j.broken = {role: "dead"}; j.fit = {"role": role, "id": j.pick.get(role, role), "out": false}; w._fit(j)
 		for n in 60:
