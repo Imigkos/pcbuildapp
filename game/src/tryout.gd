@@ -77,7 +77,9 @@ func _scene(q: String, where: String) -> void:
 				for c in g.build.c: if g.build.c[c].visible: g.build.c[c]._process(0.0167)
 		"shop": Screens.shop(g, Parts.pick.duplicate())
 		"check": var p := Parts.pick.duplicate(); p["case"] = how; p.cooler = "twin"; p.cpu = "cpuC"; Screens.shop(g, p, true)
-		"options": Screens.options(g, Parts.pick.duplicate(), how)
+		"options": # options=gpu or options=gpu:gpuB, which opens that one
+			var part := how.split(":"); Screens.options(g, Parts.pick.duplicate(), part[0])
+			if part.size() > 1: (g.page.find_child(part[1], true, false).get_meta("tap") as Callable).call()
 		"next": g.practice = true; g.start_at(int(how)); g.look = g.want.duplicate()
 		"report": Screens.report(g, ["The headphone jack at the front is dead: its cable isn’t plugged in."], {"Chose “Fit the memory” when “Place the processor” comes first.": 1, "It’s the wrong way round.": 3}, true)
 		"hunt":
