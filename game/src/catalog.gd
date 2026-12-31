@@ -38,7 +38,8 @@ static func open(g, role: String, current: String, on_choose: Callable, more := 
 ## Picture, name and price. Also used by other pages.
 static func head(g, into: Control, role: String, id: String, small: String, price: String, price_color := Screens.PALE, size := 150) -> VBoxContainer:
 	var h := HBoxContainer.new(); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_theme_constant_override("separation", 26); into.add_child(h)
-	var t := TextureRect.new(); t.texture = Icons.of(role, id); t.custom_minimum_size = Vector2(size, size); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.size_flags_vertical = Control.SIZE_SHRINK_CENTER; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(t)
+	var under := PanelContainer.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Color("3b525a"); sb.set_corner_radius_all(18); sb.set_content_margin_all(6); under.add_theme_stylebox_override("panel", sb); under.size_flags_vertical = Control.SIZE_SHRINK_CENTER; under.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(under)
+	var t := TextureRect.new(); t.texture = Icons.of(role, id); t.custom_minimum_size = Vector2(size, size); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.size_flags_vertical = Control.SIZE_SHRINK_CENTER; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; under.add_child(t)
 	var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.size_flags_vertical = Control.SIZE_SHRINK_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_theme_constant_override("separation", 2); h.add_child(v)
 	if small != "": Screens._label_in(g, v, 32, 600, Screens.GREY, small)
 	Screens._label_in(g, v, 42, 700, Screens.PALE, Models.brand(id)); Screens._label_in(g, v, 32, 500, Color("b9c7cc"), Parts.spec(role, id))

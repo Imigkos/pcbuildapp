@@ -110,7 +110,7 @@ static func halo(big: float, reach: float, xf: Transform3D, w := 0.0) -> MeshIns
 static var _made := {}
 static func forget() -> void:
 	for k in _made: _made[k].free()
-	_made.clear(); _fan.clear(); _ram.clear(); Icons.forget(); Kit.lit.clear(); Kit.lit_now.clear(); Kit.light.clear(); Kit._solid = null; Kit._wall = null; _glow = null; _halo = null; Cable._shapes.clear()
+	_made.clear(); _fan.clear(); _ram.clear(); Kit.lit.clear(); Kit.lit_now.clear(); Kit.light.clear(); Kit._solid = null; Kit._wall = null; _glow = null; _halo = null; Cable._shapes.clear()
 ## Other parts were chosen, so the big ones have to be worked out again.
 static func unmake() -> void:
 	for k in _made: _made[k].free()
@@ -237,8 +237,8 @@ static func _gpu() -> Node3D:
 	for p in [[2.4, -1.2], [4.4, -2.4], [6.8, -1.2], [9.2, -2.4], [11.2, -1.2]]:
 		k.cyl(Mat.COPPER, 0.3, L - 2.2, L / 2, p[1], p[0], "x", 14).add(Mat.COPPER, Kit.lathe([Vector2(0.3, 0), Vector2(0.24, 0.16), Vector2(0.1, 0.26), Vector2(0, 0.28)], 14), Transform3D(Kit._axis("x"), Vector3(L - 0.6, p[1], p[0])))
 	# shroud: one shaped plate with three fan openings, then raised angular panels between them
-	var rr := 4.72; var three := count == 3
-	var xs := [L / 2 - 10.05, L / 2 + 0.05, L / 2 + 10.15] if three else [L / 2 - 4.95, L / 2 + 5.05] if count == 2 else [L / 2 + 0.05]
+	var rr := 4.72 if count != 2 else minf(4.72, L / 4 - 0.5); var three := count == 3
+	var xs := [L / 2 - 10.05, L / 2 + 0.05, L / 2 + 10.15] if three else [L / 2 - rr - 0.33, L / 2 + rr + 0.37] if count == 2 else [L / 2 + 0.05]
 	var holes := []
 	for x: float in xs: holes.append(Kit.circle(x - L / 2, 0, rr + 0.16, 56))
 	k.add(body, Kit.plate(Kit.rounded(L - 0.1, 12.7, 1.3), holes, 1.15, 0.16), at(L / 2 + 0.05, -D + 1.0, 6.9, PI / 2, 0, 0))
@@ -757,7 +757,7 @@ static func cpu() -> Node3D:
 		k.box(Mat.GOLD, 3.4, 4.1, 0.03, 0, 0, -0.01)
 	k.add(Mat.GOLD, Kit.plate(PackedVector2Array([Vector2(0.03, 0.03), Vector2(0.6, 0.03), Vector2(0.03, 0.6)]), [], 0.03), at(-half.x, -half.y, 0.155))
 	var g := k.done(); var ink := Color(0.28, 0.31, 0.32)
-	g.add_child(text(name_of("cpu")[0], 0.62, ink, at(0, 0.62, 0.47))); g.add_child(text(name_of("cpu")[1], 0.36 if kind == "P" else 0.3, ink, at(0, 0.02, 0.47))); g.add_child(text("100-000PCB", 0.22, ink, at(0, -0.5, 0.47)))
+	g.add_child(text(name_of("cpu")[0], 0.62, ink, at(0, 0.62, 0.47))); g.add_child(text(name_of("cpu")[1], minf(0.36 if kind == "P" else 0.3, (4.3 if kind == "P" else 5.0) / (name_of("cpu")[1] as String).length()), ink, at(0, 0.02, 0.47))); g.add_child(text("100-000PCB", 0.22, ink, at(0, -0.5, 0.47)))
 	return g
 
 
@@ -822,7 +822,7 @@ static func psu() -> Node3D:
 	for i in 8: k.box(Mat.HOLE, 0.1, 1.1, 2.6, L + 0.02, 1.7 if i > 3 else -1.2, -4.6 + (i % 4) * 3.0)
 	var g := Node3D.new(); g.add_child(k.done_wall())
 	var sw := Kit.new().box(Mat.CORAL, 0.24, 1.2, 0.8, 0, 0, 0, 0.06).done(); sw.name = "Switch"; sw.position = Vector3(-0.22, 1.6, 4.4); sw.rotation.z = 0.14; g.add_child(sw)
-	for e in [-1, 1]: g.add_child(text(full("psu"), 1.7, Color(0.93, 0.92, 0.88) if not pale else Color(0.25, 0.29, 0.31), at(L / 2, 0.4, e * 7.53, 0, PI if e < 0 else 0.0, 0)))
+	for e in [-1, 1]: g.add_child(text(full("psu"), minf(1.7, 23.0 / full("psu").length()), Color(0.93, 0.92, 0.88) if not pale else Color(0.25, 0.29, 0.31), at(L / 2, 0.4, e * 7.53, 0, PI if e < 0 else 0.0, 0)))
 	return g
 
 

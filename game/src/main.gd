@@ -70,6 +70,7 @@ func _ready() -> void:
 	front_page()
 	print("front page ready in %d ms" % (Time.get_ticks_msec() - t0))
 	if not OS.has_feature("mobile"):
+		if OS.get_environment("ICONS") != "": var t: Node = load("res://src/icon_maker.gd").new(); t.g = self; add_child(t); return
 		if OS.get_environment("SHOT") != "" or OS.get_environment("TOUCH") != "":
 			var t := preload("res://src/tryout.gd").new(); t.g = self; add_child(t)
 
