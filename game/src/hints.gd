@@ -1,8 +1,13 @@
 class_name Hints
 extends Control
-## Draws on top of the 3D picture: a ring where to tap, marks on screws, and a ring that bursts when something clicks in.
+## Draws on top of the 3D picture: a ring on what to grab, a ring on where it goes, marks on screws, and a ring that bursts when something clicks in.
 
-var goal := Vector2.INF ## tap here
+var grab := Vector2.INF ## take hold here
+var goal := Vector2.INF ## and bring it here
+var locked := false ## it is over the right place, let go
+var push_from := Vector2.INF
+var push_to := Vector2.INF
+var pushed := -1.0 ## how far along a pull is
 var turn := Vector2.INF ## tap this to turn it
 var dots: Array[Vector2] = [] ## smaller marks: screws and spots still to do
 var dial := Vector2.INF ## turning meter around a screw
@@ -15,6 +20,7 @@ var _t := 0.0
 
 const CORAL := Color("ff7a4f")
 const INK := Color("f3efe6")
+const OK := Color("7fd6a8")
 
 
 func _process(dt: float) -> void:
@@ -25,7 +31,7 @@ func _process(dt: float) -> void:
 
 
 func clear() -> void:
-	goal = Vector2.INF; turn = Vector2.INF; dots.clear(); dial = Vector2.INF; level = -1.0
+	grab = Vector2.INF; goal = Vector2.INF; locked = false; pushed = -1.0; turn = Vector2.INF; dots.clear(); dial = Vector2.INF; level = -1.0
 
 
 func _draw() -> void:
@@ -46,6 +52,18 @@ func _draw() -> void:
 		var a := _t * 1.6; draw_arc(turn, 118, a, a + 4.6, 40, Color(INK, 0.85), 8, true)
 		var e := turn + Vector2.from_angle(a + 4.6) * 118; var u := Vector2.from_angle(a + 4.6 + PI / 2); var s := Vector2(-u.y, u.x)
 		draw_colored_polygon(PackedVector2Array([e + u * 34, e + s * 24, e - s * 24]), Color(INK, 0.95))
+	if grab != Vector2.INF and goal != Vector2.INF: # dots that run from the part to its place
+		var d := goal - grab
+		if d.length() > 190:
+			var u := d.normalized(); var steps := int((d.length() - 150) / 30)
+			for i in steps:
+				var k := fposmod(float(i) / steps - _t * 0.5, 1.0); draw_circle(grab + u * (84 + 30 * i), 5.0, Color(INK, 0.15 + 0.65 * k * k))
+	if grab != Vector2.INF: draw_arc(grab, 66 + w * 12 + wake * 34, 0, TAU, 40, Color(CORAL, 1.0 - w * 0.35), 7, true)
 	if goal != Vector2.INF:
-		var r := 58 + w * 12 + wake * 34
-		draw_circle(goal, r, Color(CORAL, 0.14 + 0.10 * w), true, -1, true); draw_arc(goal, r, 0, TAU, 40, Color(CORAL, 1.0 - w * 0.3), 7, true)
+		if locked: draw_circle(goal, 74, Color(OK, 0.22), true, -1, true); draw_arc(goal, 74, 0, TAU, 40, OK, 9, true)
+		else: draw_arc(goal, 46 + w * 6 + wake * 20, 0, TAU, 40, Color(INK, 0.55 + 0.4 * w), 6, true)
+	if pushed >= 0.0 and push_from != Vector2.INF: # which way to pull, and how far along it is
+		var u := (push_to - push_from).normalized(); var s := Vector2(-u.y, u.x); var o := push_from + s * 130
+		if o.x > size.x - 60 or o.x < 60: o = push_from - s * 130
+		draw_line(o, o + u * 230, Color(INK, 0.25), 13, true); draw_line(o, o + u * 230 * pushed, CORAL, 13, true)
+		var e := o + u * 270; draw_colored_polygon(PackedVector2Array([e, e - u * 34 + s * 22, e - u * 34 - s * 22]), Color(CORAL, 0.6 + 0.4 * w))

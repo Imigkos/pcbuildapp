@@ -1,6 +1,6 @@
 extends Node
-## Desktop checks. TOUCH=1 plays the whole build with a simulated thumb: only taps and still holds.
-## SHOT=folder saves pictures; STEPS=3,7:2 picks steps (and actions within them), otherwise the first view of each step.
+## Desktop checks. TOUCH=1 plays the whole build with a simulated thumb.
+## SHOT=folder saves pictures; STEPS=3,7:2 picks steps (and actions within them), otherwise the first view of each step. HELD=1 shows them half way.
 
 var g: Node3D
 var _last := Vector2.ZERO
@@ -44,10 +44,25 @@ func _pictures(where: String) -> void:
 			for id in g.build.c: if g.build.c[id].visible: g.build.c[id]._process(0.0167)
 			if g.act and not g.act is Acts.Show: g.act.tick(0.016)
 		if g.act is Acts.Show: g.act.tick(g.act.secs * 0.5)
+		if OS.get_environment("HELD") != "": _hold_half()
 		RenderingServer.render_loop_enabled = true
 		await _snap("%s/%02d-%d.png" % [where, i, n])
 	print("draws %d, triangles %d" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
+
+
+## The moment in the middle of an action: a part over its slot, a screw or a lever half way.
+func _hold_half() -> void:
+	var a = g.act; g.look = g.want.duplicate(); g.cam.transform = g._pose(g.look); g.cam.v_offset = g.look.dist * g.SHIFT
+	if a is Acts.Place:
+		a.held = true; a._moved = true; a.grip = Vector3.ZERO if a.lift == 0.0 else a._mid() - a._aim(); a.move(a.on_screen(a.spot()) + Vector2(0, a.lift), Vector2.ZERO)
+		for k in 40: a.tick(0.016)
+	elif a is Acts.Pull: a.held = true; a.t = 0.5; a.apply()
+	elif a is Acts.Screws:
+		a.held = true; a.tip = a.on_screen(a._at(0))
+		for k in 20: a.tick(0.016)
+	if a is Acts.Plug:
+		for k in 60: a.cable._process(0.0167)
 
 
 func _snap(file: String) -> void:
@@ -56,7 +71,15 @@ func _snap(file: String) -> void:
 
 
 func _touch(at: Vector2, down: bool) -> void:
-	var e := InputEventScreenTouch.new(); e.position = at; e.pressed = down; g._unhandled_input(e)
+	var e := InputEventScreenTouch.new(); e.position = at; e.pressed = down; _last = at; g._unhandled_input(e)
+
+func _move(at: Vector2) -> void:
+	var e := InputEventScreenDrag.new(); e.position = at; e.relative = at - _last; _last = at; g._unhandled_input(e)
+
+func _drag(from: Vector2, goal: Vector2) -> void:
+	_touch(from, true); await _wait(2)
+	for i in range(1, 25): _move(from.lerp(goal, i / 24.0)); await _wait(1)
+	await _wait(6)
 
 func _tap(at: Vector2) -> void:
 	_touch(at, true); await _wait(3); _touch(at, false)
@@ -86,29 +109,61 @@ func _play() -> void:
 		if OS.get_environment("LOUD") != "": print("%d.%d %s" % [g.index + 1, g.act_i + 1, a.hint])
 		await _wait(20)
 		if a is Acts.Place:
-			if not a.others.is_empty(): # a wrong place must be refused and must not swallow the right one
-				await _tap(a.on_screen(a.wrong_spot(a.others[0]))); await _wait(3)
-				if a.going: return _fail("went into the wrong place")
-				if a.close_up: print("  the closest wrong place is %d points away" % a.others.map(func(o): return a.on_screen(a.wrong_spot(o)).distance_to(a.on_screen(a.spot()))).min())
+			var mid := func() -> Vector2: return a.on_screen(a.node.global_transform * a.box.get_center())
+			var up := func() -> Vector2: # from the end that has to meet the slot to where the thumb holds the part
+				if a.lift > 0.0: return Vector2(0, a.lift)
+				var m: Vector3 = a.path(0.0); return a.on_screen(m) - a.on_screen(m + a._parent().basis * (a._aim() - a._mid()))
+			var gap: float = mid.call().distance_to(a.on_screen(a.spot()))
+			if gap < 170: print("  note: step %d action %d waits only %d from its slot" % [g.index + 1, g.act_i + 1, gap])
+			for k in a.others.size(): # every wrong place must be refused, also when it is right next to the right one
+				await _drag(_in_reach(a, a.node.global_transform * a.box.get_center(), "the part"), a.on_screen(a.wrong_spot(a.others[k])) + up.call())
+				var o: int = a.over; _touch(_last, false); await _wait(40)
+				if o != k or a.going or a.done: return _fail("wrong place %d was taken as %d" % [k, o])
 			if a.refuse != "":
+				await _drag(mid.call(), a.on_screen(a.spot()) + up.call()); _touch(_last, false); await _wait(40)
+				if a.going or a.done: return _fail("went in the wrong way round")
 				for i in 4:
 					if a.turns % a.full_turn == 0: break
-					await _tap(a.on_screen(a.node.global_transform * a.box.get_center())); await _wait(25)
+					await _tap(mid.call()); await _wait(30)
 				if a.turns % a.full_turn != 0: return _fail("could not turn it")
-			await _tap(_in_reach(a, a.spot(), "the slot"))
-			if not a.going and not a.done: return _fail("a tap on the slot did nothing")
-		elif a is Acts.Glide: await _tap(_in_reach(a, a.spot(), "the spot"))
+			await _drag(_in_reach(a, a.node.global_transform * a.box.get_center(), "the part"), Vector2(540, 420)); _touch(_last, false); await _wait(40)
+			if a.on_screen(a.spot()).distance_to(Vector2(540, 420)) > 400 and (a.going or a.done): return _fail("went in from far away")
+			if not a.done:
+				await _drag(mid.call(), _in_reach(a, a.spot(), "the slot") + up.call())
+				if a.over != -1: return _fail("did not line up over the slot")
+				_touch(_last, false)
+				if not a.going: return _fail("letting go over the slot did nothing")
+		elif a is Acts.Pull:
+			_touch(_in_reach(a, a.path(a.t), "the grip"), true)
+			if not a.held: return _fail("could not grab it")
+			for n in 260:
+				if a.done or not a.held: break
+				var u: Vector2 = a.on_screen(a.path(minf(a.t + 0.04, 1.0))) - a.on_screen(a.path(minf(a.t, 0.96)))
+				_move(_last + (u.normalized() if u.length() > 1.6 else Vector2.DOWN) * 14); await _wait(1)
+			if a.held and not a.done: return _fail("stuck at %.2f" % a.t)
+			_touch(_last, false)
 		elif a is Acts.Screws:
 			for i in a.list.size(): _in_reach(a, a._at(i), "screw %d" % i)
-			var mid: Vector2 = Vector2(g.view_size.x * 0.7, g.view_size.y * 0.8) # nowhere near a screw
-			await _tap(mid); await _wait(60)
-			if a.at < 1: return _fail("a tap did not drive a screw")
-			if not a.done:
-				_touch(mid, true)
-				for i in 1500:
-					if a.done: break
+			if not a.fingers:
+				_touch(_in_reach(a, g.driver.global_transform * Vector3(0, 0, 11), "the screwdriver"), true)
+				if not a.held: return _fail("could not pick up the screwdriver")
+			var order := range(a.list.size())
+			if a.first >= 0: order.erase(a.first); order.push_front(a.first)
+			for i in order:
+				var to: Vector2 = a.on_screen(a._at(i))
+				if a.fingers: _touch(to, true)
+				else: _move(to - a.grip)
+				for n in 200:
 					await _wait(1)
-				_touch(mid, false)
+					if a.done or a.turn[i] >= 1.0: break
+				if a.turn[i] < 1.0: return _fail("screw %d stopped at %.2f" % [i, a.turn[i]])
+				var others := 0
+				for k in a.turn: others += 1 if k > 0.0 and k < 1.0 else 0
+				await _wait(12)
+				for k in a.turn: others += 1 if k > 0.0 and k < 1.0 else 0
+				if others > 0: return _fail("another screw was left half done after screw %d" % i)
+				if a.fingers: _touch(to, false)
+			_touch(_last, false)
 		elif a is Acts.Press:
 			for i in a.spots.size(): await _tap(_in_reach(a, a.parent.global_transform * a.spots[i], "spot %d" % i)); await _wait(20)
 		elif a is Acts.Paste:
