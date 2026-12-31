@@ -110,11 +110,21 @@ static func halo(big: float, reach: float, xf: Transform3D, w := 0.0) -> MeshIns
 static var _made := {}
 static func forget() -> void:
 	for k in _made: _made[k].free()
-	_made.clear(); _fan.clear(); _ram.clear(); Kit.lit.clear(); Kit.lit_now.clear(); Kit.light.clear(); Kit._solid = null; Kit._wall = null; _glow = null; _halo = null; Cable._shapes.clear()
+	_made.clear(); _fan.clear(); _ram.clear(); Icons.forget(); Kit.lit.clear(); Kit.lit_now.clear(); Kit.light.clear(); Kit._solid = null; Kit._wall = null; _glow = null; _halo = null; Cable._shapes.clear()
 ## Other parts were chosen, so the big ones have to be worked out again.
 static func unmake() -> void:
 	for k in _made: _made[k].free()
 	_made.clear(); _fan.clear(); _ram.clear()
+
+## Colours that come in sets: [body, dark parts, metal plate, accent, lettering]
+static func skin(id: String) -> Array:
+	match id:
+		"white": return [Kit.mat(0xe4e2dc, 0.42, 0.0, Kit.POWDER), Kit.mat(0xb9bdbd, 0.5, 0.0, Kit.PLASTIC), Kit.mat(0xd5d7d6, 0.4, 0.5, Kit.BRUSHED), Kit.mat(0x8fa6ad, 0.42, 0.0, Kit.PLASTIC), Color(0.24, 0.28, 0.30)]
+		"silver": return [Kit.mat(0x9aa1a5, 0.38, 0.75, Kit.BRUSHED), Kit.mat(0x1b1f22, 0.5, 0.0, Kit.PLASTIC), Kit.mat(0xb4babd, 0.36, 0.9, Kit.BRUSHED), Mat.DARK, Color(0.10, 0.12, 0.13)]
+		"red": return [Kit.mat(0x23272a, 0.46, 0.0, Kit.POWDER), Kit.mat(0x14181a, 0.5, 0.0, Kit.PLASTIC), Kit.mat(0x2b2f32, 0.4, 0.7, Kit.BRUSHED), Kit.mat(0xb3201c, 0.38, 0.1, Kit.PLASTIC), Color(0.93, 0.92, 0.88)]
+		"blue": return [Kit.mat(0x223a55, 0.42, 0.2, Kit.POWDER), Kit.mat(0x121a22, 0.5, 0.0, Kit.PLASTIC), Kit.mat(0x2f4c6b, 0.38, 0.7, Kit.BRUSHED), Kit.mat(0x5fb4e0, 0.42, 0.0, Kit.PLASTIC), Color(0.93, 0.95, 0.96)]
+		"gold": return [Kit.mat(0x1b1d20, 0.40, 0.3, Kit.POWDER), Kit.mat(0x101214, 0.5, 0.0, Kit.PLASTIC), Kit.mat(0x26282b, 0.36, 0.8, Kit.BRUSHED), Kit.mat(0xc9a86a, 0.30, 0.9, Kit.BRUSHED), Color(0.93, 0.86, 0.72)]
+	return [Kit.mat(0x262c30, 0.46, 0.0, Kit.POWDER), Kit.mat(0x14181a, 0.5, 0.0, Kit.PLASTIC), Kit.mat(0x343b40, 0.4, 0.8, Kit.BRUSHED), Mat.CORAL, Color(0.93, 0.92, 0.88)]
 
 static func paint(c: Dictionary) -> void:
 	Mat.SHELL = Kit.mat(c.shell, 0.52, 0.0, Kit.POWDER); Mat.INNER = Kit.mat(c.inner, 0.62, 0.0, Kit.POWDER)
@@ -129,47 +139,62 @@ static func at(x: float, y: float, z: float, rx := 0.0, ry := 0.0, rz := 0.0) ->
 
 
 # ---------- fan ----------
-static var _fan: Array = []
+static var _fan := {}
 
 ## Case fan. Air moves along +z. Returns the fan; its blades are the child called Spin.
-static func fan() -> Node3D:
-	if _fan.is_empty():
+## how: frame, blade and hub colours, and lit. Without it, the case fans that were chosen.
+static func fan(how := {}, maker := "") -> Node3D:
+	if how.is_empty(): how = Parts.of("fan")
+	if maker == "": maker = name_of("fan")[0]
+	var key := "%s" % [[how.frame, how.blade, how.hub, how.lit]]; var frame := Kit.mat(how.frame, 0.55, 0.0, Kit.PLASTIC); var hub := Kit.mat(how.hub, 0.42, 0.0, Kit.PLASTIC)
+	if not _fan.has(key):
 		var k := Kit.new()
 		var holes := [Kit.circle(0, 0, 5.72, 48)]
 		for a in [-1, 1]:
 			for b in [-1, 1]: holes.append(Kit.circle(a * 5.25, b * 5.25, 0.22, 10))
 		var face := Kit.plate(Kit.rounded(12, 12, 1.0), holes, 0.42, 0.08)
-		k.add(Mat.DARK, face, at(0, 0, 0.83)).add(Mat.DARK, face, at(0, 0, -0.83, 0, PI, 0))
-		k.add(Mat.DARK, Kit.lathe([Vector2(5.72, -1.2), Vector2(5.72, 1.2), Vector2(5.95, 1.2), Vector2(5.95, -1.2)], 48, true))
+		k.add(frame, face, at(0, 0, 0.83)).add(frame, face, at(0, 0, -0.83, 0, PI, 0))
+		k.add(frame, Kit.lathe([Vector2(5.72, -1.2), Vector2(5.72, 1.2), Vector2(5.95, 1.2), Vector2(5.95, -1.2)], 48, true))
 		for a in [-1, 1]:
 			for b in [-1, 1]:
-				k.cyl(Mat.DARK, 0.55, 1.7, a * 5.25, b * 5.25, 0, "z", 14)
+				k.cyl(frame, 0.55, 1.7, a * 5.25, b * 5.25, 0, "z", 14)
 				for e in [-1, 1]:
 					k.box(Mat.RUBBER, 1.5, 1.5, 0.14, a * 5.15, b * 5.15, e * 1.26, 0.06)
 					k.screw(a * 5.25, b * 5.25, e * 1.32, "z", 0.34) if e > 0 else k.cyl(Mat.STEEL, 0.3, 0.1, a * 5.25, b * 5.25, -1.34, "z", 12)
 		for i in 4: # struts on the side the air leaves from
 			var a := i * PI / 2 + 0.5
-			k.add(Mat.DARK, Kit.rbox(4.1, 0.4, 0.34, 0.1), at(cos(a) * 3.75, sin(a) * 3.75, 1.05, 0, 0, a + 0.3))
-		k.cyl(Mat.DARK, 2.0, 0.5, 0, 0, 1.0, "z", 40, -1, 0.08)
+			k.add(frame, Kit.rbox(4.1, 0.4, 0.34, 0.1), at(cos(a) * 3.75, sin(a) * 3.75, 1.05, 0, 0, a + 0.3))
+		k.cyl(frame, 2.0, 0.5, 0, 0, 1.0, "z", 40, -1, 0.08)
 		k.add(Mat.RUBBER, Kit.tube([Vector3(1.7, 0.9, 1.12), Vector3(3.6, 2.2, 1.25), Vector3(5.4, 3.4, 1.2), Vector3(5.98, 3.7, 0.3)], 0.1, 6))
 		fan_arrow(k)
-		var r := Kit.new()
-		r.add(Kit.mat(0x2b3236, 0.3), Kit.blades(9, 1.85, 5.5, 1.5, 0.5))
-		r.cyl(Mat.BLACK, 1.95, 1.4, 0, 0, -0.1, "z", 44, -1, 0.14).cyl(Mat.TIN, 1.25, 0.05, 0, 0, -0.81, "z", 40).cyl(Mat.CORAL, 1.08, 0.06, 0, 0, -0.82, "z", 40)
+		var r := Kit.new(); var hush: int = how.get("noise", 5)
+		r.add(Kit.mat(how.blade, 0.3), Kit.blades(7 if hush < 3 else 11 if hush > 7 else 9, 1.85, 5.5, 1.5, 0.5))
+		r.cyl(Mat.BLACK if how.frame != 0xe4e2dc else frame, 1.95, 1.4, 0, 0, -0.1, "z", 44, -1, 0.14).cyl(Mat.TIN, 1.25, 0.05, 0, 0, -0.81, "z", 40).cyl(hub, 1.08, 0.06, 0, 0, -0.82, "z", 40)
 		var ring := Kit.new()
-		for e in [-1, 1]: ring.add(Mat.CREAM, Kit.torus(5.8, 0.15, 64, 8), at(0, 0, e * 1.26))
-		_fan = [k.mesh(), r.mesh(), ring.mesh()]
-	var g := Node3D.new()
-	g.add_child(Kit.node(_fan[0], Kit.solid_material()))
+		for e in [-1, 1]: (ring if how.lit else k).add(Mat.CREAM if how.lit else frame, Kit.torus(5.8, 0.15, 64 if how.lit else 32, 8 if how.lit else 4), at(0, 0, e * 1.26))
+		_fan[key] = [k.mesh(), r.mesh()]
+		if how.lit: _fan[key].append(ring.mesh()); _fan[key].append(halo(5.8, 1.7, Transform3D.IDENTITY).mesh)
+	var m: Array = _fan[key]; var g := Node3D.new()
+	g.add_child(Kit.node(m[0], Kit.solid_material()))
 	var spin := Node3D.new(); spin.name = "Spin"
-	spin.add_child(Kit.node(_fan[1], Kit.solid_material(), false))
-	spin.add_child(text(name_of("fan")[0], 0.42, Color(0.98, 0.95, 0.9), at(0, 0, -0.87, 0, PI, 0)))
+	spin.add_child(Kit.node(m[1], Kit.solid_material(), false))
+	spin.add_child(text(maker, 0.42, Color(0.98, 0.95, 0.9) if Color(how.hub * 256 + 255).get_luminance() < 0.6 else Color(0.16, 0.18, 0.2), at(0, 0, -0.87, 0, PI, 0)))
 	g.add_child(spin)
-	g.add_child(Kit.node(_fan[2], glow(), false))
-	if _fan.size() < 4: _fan.append(halo(5.8, 1.7, Transform3D.IDENTITY).mesh)
-	for e in [-1, 1]:
-		var hn := Kit.node(_fan[3], _halo, false); hn.position.z = e * 1.42; hn.visible = false; hn.add_to_group("halo"); g.add_child(hn)
+	if how.lit:
+		g.add_child(Kit.node(m[2], glow(), false))
+		for e in [-1, 1]:
+			var hn := Kit.node(m[3], _halo, false); hn.position.z = e * 1.42; hn.visible = false; hn.add_to_group("halo"); g.add_child(hn)
 	return g
+
+
+## The fan that comes with a cooler or its radiator.
+static func cooler_fan() -> Node3D:
+	var q := Parts.of("cooler"); var maker: String = name_of("cooler")[0]
+	if Parts.pick.cooler in ["twin", "low"]: return fan({"frame": 0xcdb79a, "blade": 0x6b4a3a, "hub": 0x6b4a3a, "lit": false, "noise": 2}, maker)
+	match q.skin:
+		"black": return fan({"frame": 0x16191b, "blade": 0x1f2427, "hub": 0x343b40, "lit": q.lit}, maker)
+		"white": return fan({"frame": 0xe4e2dc, "blade": 0xf0eee8, "hub": 0xb9bdbd, "lit": q.lit}, maker)
+	return fan({"frame": 0x1e2326, "blade": 0x2b3236, "hub": 0xf0552f, "lit": q.lit}, maker)
 
 
 # ---------- graphics card ----------
@@ -177,7 +202,7 @@ static func fan() -> Node3D:
 static func gpu() -> Node3D: return made("gpu", _gpu)
 static func _gpu() -> Node3D:
 	var g := Node3D.new(); var k := Kit.new(); var L := GPU_LEN; var D := GPU_DEEP
-	var body := Kit.mat(0x262c30, 0.46, 0.0, Kit.POWDER); var deep := Kit.mat(0x14181a, 0.5, 0.0, Kit.PLASTIC); var plate := Kit.mat(0x343b40, 0.4, 0.8, Kit.BRUSHED)
+	var look := skin(Parts.of("gpu").skin); var body: Array = look[0]; var deep: Array = look[1]; var plate: Array = look[2]; var accent: Array = look[3]; var count: int = Parts.of("gpu").fans; var label := minf(13.4, L - 5.2 if count == 1 else L - 11.8)
 	# circuit board and its edge contacts
 	k.box(Mat.PCB, L - 1.5, 0.17, 11.2, L / 2 - 0.4, 0, 6.2)
 	k.box(Mat.PCB, 8.5, 0.17, 0.9, 7.9, 0, 0.45)
@@ -187,17 +212,18 @@ static func _gpu() -> Node3D:
 	# back plate: brushed metal, cut-out over the last fan so air blows straight through
 	var bp := Kit.rounded(L - 0.6, 12.4, 0.7)
 	var vents := []
-	for i in 11: vents.append(Kit.rounded(0.34, 8.6, 0.16, 3))
+	var slits := 11 if count > 1 else 0
+	for i in slits: vents.append(Kit.rounded(0.34, 8.6, 0.16, 3))
 	var cuts := []
-	for i in 11:
+	for i in slits:
 		var q := PackedVector2Array()
 		for p: Vector2 in vents[i]: q.append(p + Vector2(L * 0.5 - 8.7 + i * 0.68, 0))
 		cuts.append(q)
 	k.add(plate, Kit.plate(bp, cuts, 0.24, 0.07), at(L / 2 + 0.1, 0.24, 6.9, -PI / 2, 0, 0))
-	k.box(deep, 13.4, 0.05, 6.4, 9.3, 0.49, 7.6)
-	k.box(Mat.CORAL, 13.4, 0.07, 0.16, 9.3, 0.50, 4.2)
-	for p in [[1.4, 1.5], [1.4, 12.3], [L * 0.55, 1.5], [L * 0.55, 12.3], [L - 1, 1.5], [L - 1, 12.3], [18.3, 6.9]]: k.screw(p[0], 0.47, p[1], "y", 0.24)
-	for a in [-1, 1]:
+	k.box(deep, label, 0.05, 6.4, 2.6 + label / 2, 0.49, 7.6)
+	k.box(accent, label, 0.07, 0.16, 2.6 + label / 2, 0.50, 4.2)
+	for p in [[1.4, 1.5], [1.4, 12.3], [L * 0.55, 1.5], [L * 0.55, 12.3], [L - 1, 1.5], [L - 1, 12.3], [minf(18.3, L - 1.6), 6.9]]: k.screw(p[0], 0.47, p[1], "y", 0.24)
+	for a in ([-1, 1] if L > 25 else []):
 		for b in [-1, 1]: k.screw(18.6 + a * 1.5, 0.48, 6.9 + b * 2.4, "y", 0.28)
 	# bracket with ports and vents: takes three slots
 	k.box(Mat.STEEL, 0.14, D + 0.1, 12.2, -1.4, -D / 2 + 0.35, 6.5, 0.05).box(Mat.STEEL, 1.35, D + 0.1, 0.14, -0.8, -D / 2 + 0.35, 12.7, 0.05)
@@ -211,8 +237,8 @@ static func _gpu() -> Node3D:
 	for p in [[2.4, -1.2], [4.4, -2.4], [6.8, -1.2], [9.2, -2.4], [11.2, -1.2]]:
 		k.cyl(Mat.COPPER, 0.3, L - 2.2, L / 2, p[1], p[0], "x", 14).add(Mat.COPPER, Kit.lathe([Vector2(0.3, 0), Vector2(0.24, 0.16), Vector2(0.1, 0.26), Vector2(0, 0.28)], 14), Transform3D(Kit._axis("x"), Vector3(L - 0.6, p[1], p[0])))
 	# shroud: one shaped plate with three fan openings, then raised angular panels between them
-	var rr := 4.72; var three: bool = Parts.of("gpu").fans == 3
-	var xs := [L / 2 - 10.05, L / 2 + 0.05, L / 2 + 10.15] if three else [L / 2 - 5.1, L / 2 + 5.2]
+	var rr := 4.72; var three := count == 3
+	var xs := [L / 2 - 10.05, L / 2 + 0.05, L / 2 + 10.15] if three else [L / 2 - 4.95, L / 2 + 5.05] if count == 2 else [L / 2 + 0.05]
 	var holes := []
 	for x: float in xs: holes.append(Kit.circle(x - L / 2, 0, rr + 0.16, 56))
 	k.add(body, Kit.plate(Kit.rounded(L - 0.1, 12.7, 1.3), holes, 1.15, 0.16), at(L / 2 + 0.05, -D + 1.0, 6.9, PI / 2, 0, 0))
@@ -223,7 +249,7 @@ static func _gpu() -> Node3D:
 		var x := (float(xs[i]) + float(xs[i + 1])) / 2
 		for e in [-1, 1]:
 			var tri := PackedVector2Array([Vector2(-2.3, e * 5.9), Vector2(2.3, e * 5.9), Vector2(0.25, e * 1.9), Vector2(-0.25, e * 1.9)])
-			k.add(Mat.GUNMETAL, Kit.plate(tri, [], 0.16, 0.06), at(x, -D - 0.12, 6.9, PI / 2, 0, 0))
+			k.add(Mat.GUNMETAL if Parts.of("gpu").skin in ["dark", "white", "silver"] else accent, Kit.plate(tri, [], 0.16, 0.06), at(x, -D - 0.12, 6.9, PI / 2, 0, 0))
 			for j in 3: k.box(Mat.HOLE, 1.7 - j * 0.42, 0.04, 0.16, x, -D - 0.29, 6.9 + e * (5.2 - j * 0.5))
 	for x in [0.95, L - 0.85]:
 		for z in [1.4, 12.4]: k.cyl(Mat.STEEL, 0.22, 0.1, x, -D - 0.16, z, "y", 14)
@@ -231,32 +257,33 @@ static func _gpu() -> Node3D:
 	k.box(body, L - 0.3, 1.5, 0.42, L / 2 + 0.05, -D + 1.45, 13.0, 0.14)
 	k.box(body, 10.6, 1.5, 0.42, 5.6, -0.75, 13.0, 0.14).box(body, 8.6 if three else 5.4, 1.5, 0.42, L - (4.6 if three else 3.0), -0.75, 13.0, 0.14)
 	k.box(body, 1.2, D - 1, 0.42, 0.9, -D / 2 + 0.2, 13.0, 0.14).box(body, 1.2, D - 1, 0.42, L - 0.75, -D / 2 + 0.2, 13.0, 0.14)
-	k.box(Mat.CORAL, 0.9, 0.14, 0.1, L - 2.6, -0.4, 13.2).box(Mat.CORAL, 0.9, 0.14, 0.1, L - 2.6, -0.7, 13.2)
+	k.box(accent, 0.9, 0.14, 0.1, L - 2.6, -0.4, 13.2).box(accent, 0.9, 0.14, 0.1, L - 2.6, -0.7, 13.2)
 	k.box(body, 0.4, 5.2, 12.2, L + 0.0, -D / 2 + 0.25, 6.9, 0.14)
 	for i in 14: k.box(Mat.HOLE, 0.06, 3.2, 0.36, L + 0.19, -D / 2 + 0.4, 2.0 + i * 0.75)
 	# 12V-2x6 socket: twelve power pins and four small sense pins
-	var s := gpu_socket()
+	var s := gpu_socket(); var other := Vector3(-2.8, 0, 0)
 	if Parts.of("gpu").plug == "16":
 		k.box(Mat.BLACK, 2.5, 1.15, 1.5, s.x, s.y, s.z - 0.85, 0.05).box(Mat.HOLE, 2.1, 0.76, 0.06, s.x, s.y, s.z - 0.08)
 		for i in 6:
 			for j in 2: k.box(Mat.SLOT, 0.25, 0.27, 0.05, s.x - 0.8 + i * 0.32, s.y - 0.17 + j * 0.33, s.z - 0.05).cyl(Mat.GOLD, 0.06, 0.06, s.x - 0.8 + i * 0.32, s.y - 0.17 + j * 0.33, s.z - 0.02, "z", 8)
 		k.box(Mat.BLACK, 0.7, 0.16, 0.5, s.x, s.y + 0.62, s.z - 0.35, 0.03)
 	else: # the older plug: eight pins
-		k.box(Mat.BLACK, 2.5, 1.3, 1.5, s.x, s.y, s.z - 0.85, 0.05)
-		for i in 8: k.box(Mat.HOLE, 0.36, 0.36, 0.04, s.x - 0.78 + (i % 4) * 0.52, s.y - 0.25 + (i >> 2) * 0.5, s.z - 0.09)
+		for q: Vector3 in ([s, s + other] if Parts.of("gpu").plug == "8x2" else [s]):
+			k.box(Mat.BLACK, 2.5, 1.3, 1.5, q.x, q.y, q.z - 0.85, 0.05)
+			for i in 8: k.box(Mat.HOLE, 0.36, 0.36, 0.04, q.x - 0.78 + (i % 4) * 0.52, q.y - 0.25 + (i >> 2) * 0.5, q.z - 0.09)
 	g.add_child(k.done_wall())
 	# light strip, lettering
 	var strip := Kit.new(); strip.box(Mat.CREAM, L - 4.6, 0.26, 0.36, L / 2, -D + 2.55, 13.02, 0.1)
 	g.add_child(strip.done_with(glow())); g.add_child(halo(0.26, 1.5, at(L / 2, -D + 2.55, 13.3), L - 4.6))
-	var ink := Color(0.93, 0.92, 0.88)
-	g.add_child(text(" ".join(PackedStringArray(name_of("gpu"))), 0.95, ink, at(1.8, -0.75, 13.23), HORIZONTAL_ALIGNMENT_LEFT))
+	var ink: Color = look[4]
+	g.add_child(text(" ".join(PackedStringArray(name_of("gpu"))), 0.95 if L > 22 else 0.7, ink, at(1.8, -0.75, 13.23), HORIZONTAL_ALIGNMENT_LEFT))
 	(g.get_child(-1) as Label3D).position.x = 1.7
-	g.add_child(text(name_of("gpu")[0], 2.3, ink, at(9.3, 0.53, 8.0, -PI / 2, 0, 0)))
-	g.add_child(text(name_of("gpu")[1], 0.62, Color(0.94, 0.45, 0.3), at(9.3, 0.53, 5.3, -PI / 2, 0, 0)))
+	g.add_child(text(name_of("gpu")[0], minf(2.3, label * 0.2), Color(0.93, 0.92, 0.88) if Parts.of("gpu").skin != "white" else ink, at(2.6 + label / 2, 0.53, 8.0, -PI / 2, 0, 0)))
+	g.add_child(text(name_of("gpu")[1], 0.62, (accent[0] as Color) * 1.35 if Parts.of("gpu").skin != "silver" else Color(0.8, 0.84, 0.86), at(2.6 + label / 2, 0.53, 5.3, -PI / 2, 0, 0)))
 	# fans
 	var fk := Kit.new()
-	fk.add(Kit.mat(0x1c2124, 0.34), Kit.blades(11, rr * 0.3, rr * 0.955, 0.95, 0.5)).add(Mat.BLACK, Kit.torus(rr * 0.96, 0.08, 72, 6))
-	fk.cyl(Mat.BLACK, rr * 0.33, 0.9, 0, 0, 0, "z", 44, -1, 0.12).cyl(Mat.GUNMETAL, rr * 0.24, 0.05, 0, 0, 0.46, "z", 44).cyl(Mat.CORAL, rr * 0.09, 0.06, 0, 0, 0.48, "z", 24)
+	fk.add(Kit.mat(0x1c2124 if Parts.of("gpu").skin != "white" else 0xe9e7e2, 0.34), Kit.blades(11, rr * 0.3, rr * 0.955, 0.95, 0.5)).add(Mat.BLACK, Kit.torus(rr * 0.96, 0.08, 72, 6))
+	fk.cyl(Mat.BLACK, rr * 0.33, 0.9, 0, 0, 0, "z", 44, -1, 0.12).cyl(Mat.GUNMETAL, rr * 0.24, 0.05, 0, 0, 0.46, "z", 44).cyl(accent, rr * 0.09, 0.06, 0, 0, 0.48, "z", 24)
 	var fm := fk.mesh()
 	for i in xs.size():
 		var h := Node3D.new(); h.transform = at(xs[i], -D + 0.75, 6.9, PI / 2, 0, 0)
@@ -299,10 +326,12 @@ static func board() -> Node3D: return made("board", _board)
 static func _board() -> Node3D:
 	var g := Node3D.new(); var k := Kit.new(); var z := B.z; var S := SOCKET
 	var W := 24.4; var H := BOARD_TOP - BOARD_LOW; var mid := (BOARD_TOP + BOARD_LOW) / 2; var full_size := Parts.atx(); var kind := Parts.socket()
-	var cool: Array = Mat.ALU if Parts.of("board").look == "silver" else Mat.ANOD
-	k.box(Mat.PCB, W, H, 0.17, B.x, mid, z - 0.1)
+	var look: String = Parts.of("board").look; var pale := look == "white"; var bare := look == "bare"
+	var cool: Array = {"silver": Mat.ALU, "white": Kit.mat(0xe6e4de, 0.46, 0.1, Kit.BRUSHED), "black": Kit.mat(0x1d2023, 0.36, 0.7, Kit.BRUSHED), "bare": Mat.GUNMETAL}.get(look, Mat.ANOD); var accent: Array = {"white": Kit.mat(0x8fa6ad, 0.4), "black": Kit.mat(0xc9a86a, 0.3, 0.9, Kit.BRUSHED), "bare": Mat.GUNMETAL}.get(look, Mat.CORAL)
+	var hood: Array = cool if pale or look == "black" else Mat.ANOD; var word := Color(0.24, 0.28, 0.3) if pale else Color(0.13, 0.15, 0.16) if look == "silver" else Color(0.9, 0.92, 0.92)
+	k.box(Mat.PCB if not pale else Kit.mat(0xcfd0cc, 0.42), W, H, 0.17, B.x, mid, z - 0.1)
 	var face := QuadMesh.new(); face.size = Vector2(W, H)
-	var art := Kit.lit_material(preload("res://shaders/board.gdshader")); art.set_shader_parameter("art", preload("res://assets/board.png")); art.set_shader_parameter("part", H / 30.5)
+	var art := Kit.lit_material(preload("res://shaders/board.gdshader")); art.set_shader_parameter("art", preload("res://assets/board.png")); art.set_shader_parameter("part", H / 30.5); art.set_shader_parameter("pale", 1.0 if pale else 0.0)
 	var fm := Kit.node(face, art, false); fm.position = Vector3(B.x, mid, z - 0.008); g.add_child(fm)
 	var rnd := RandomNumberGenerator.new(); rnd.seed = 3
 	# processor socket with its lever
@@ -320,21 +349,24 @@ static func _board() -> Node3D:
 		for e in [-1, 1]: k.box(Mat.BLACK, 4.9, 0.3, 0.36, S.x, S.y + e * (b / 2 + 0.4), z + 0.66, 0.04).box(Mat.BLACK, 0.3, b + 1.1, 0.36, S.x + e * 2.25, S.y, z + 0.66, 0.04)
 	k.add(Mat.GOLD, Kit.plate(PackedVector2Array([Vector2(0, 0), Vector2(0.55, 0), Vector2(0, 0.55)]), [], 0.03), at(S.x - 2.62, S.y - 3.0, z + 0.5))
 	# power stage heatsinks: cut fins, a heat pipe across the corner
-	for i in 15: k.box(cool, 2.5, 0.42, 2.4, -14.2, 20.9 + i * 0.72, z + 1.4, 0.07)
-	k.box(cool, 1.7, 10.8, 1.7, -14.2, 25.9, z + 0.95, 0.1).box(Mat.CORAL, 0.16, 10.2, 0.06, -13.5, 25.9, z + 2.62)
+	if bare: # cheap boards leave these bare
+		for i in 10: k.box(Mat.CHIP, 0.9, 0.62, 0.16, -14.2, 21.1 + i * 1.04, z + 0.1, 0.02).box(Mat.TIN, 1.1, 0.4, 0.08, -14.2, 21.1 + i * 1.04, z + 0.06)
+	else:
+		for i in 15: k.box(cool, 2.5, 0.42, 2.4, -14.2, 20.9 + i * 0.72, z + 1.4, 0.07)
+		k.box(cool, 1.7, 10.8, 1.7, -14.2, 25.9, z + 0.95, 0.1).box(accent, 0.16, 10.2, 0.06, -13.5, 25.9, z + 2.62)
 	for i in 9:
 		if not Parts.own_plate() and i in [1, 2, 8]: continue # room for the cooler's holes
 		k.box(Mat.CHOKE, 0.9, 0.9, 0.75, -12.3, 20.9 + i * 1.02 + (1.2 if i > 4 else 0.0), z + 0.38, 0.1)
 	for i in 7: k.box(Mat.CHOKE, 0.9, 0.9, 0.75, -11.0 + i * 1.02, 31.7, z + 0.38, 0.1)
 	# chipset cover and two drive covers
 	if full_size:
-		k.box(cool, 7.0, 7.2, 0.9, 1.9, 9.6, z + 0.6, 0.18).box(Mat.CORAL, 7.0, 0.22, 0.05, 1.9, 7.2, z + 1.06)
+		k.box(cool, 7.0, 7.2, 0.9, 1.9, 9.6, z + 0.6, 0.18).box(accent, 7.0, 0.22, 0.05, 1.9, 7.2, z + 1.06)
 		for i in 12: k.box(Mat.HOLE, 0.14, 1.8, 0.04, -0.4 + i * 0.42, 12.0, z + 1.05)
-	else: k.box(cool, 7.0, 4.0, 0.9, 1.9, 14.8, z + 0.6, 0.18).box(Mat.CORAL, 7.0, 0.2, 0.05, 1.9, 13.4, z + 1.06)
+	else: k.box(cool, 7.0, 4.0, 0.9, 1.9, 14.8, z + 0.6, 0.18).box(accent, 7.0, 0.2, 0.05, 1.9, 13.4, z + 1.06)
 	k.box(Mat.BLACK, 0.8, 2.3, 0.6, SSD.x + 0.25, SSD.y, z + 0.3, 0.05).box(Mat.HOLE, 0.05, 1.9, 0.16, SSD.x - 0.16, SSD.y, z + 0.42).cyl(Mat.GOLD, 0.4, 0.36, SSD.x - 8.0, SSD.y, z + 0.18, "z", 6)
 	k.box(Kit.mat(0x8d969a, 0.8), 6.4, 1.9, 0.06, SSD.x - 4.2, SSD.y, z + 0.05)
 	for y in ([9.6] if full_size else []):
-		k.box(Mat.ANOD, 10.6, 2.4, 0.8, -9.8, y, z + 0.65, 0.14)
+		k.box(hood, 10.6, 2.4, 0.8, -9.8, y, z + 0.65, 0.14)
 		for i in 16: k.box(Mat.HOLE, 0.12, 1.5, 0.04, -14.2 + i * 0.36, y, z + 1.05)
 		k.screw(-5.1, y, z + 1.04, "z", 0.24)
 	# expansion slots
@@ -349,7 +381,7 @@ static func _board() -> Node3D:
 			for x in [-14.0, -10.4, -6.8]: k.box(Mat.TIN, 0.3, 1.15, 0.3, x, y, z + 0.16)
 	# memory slots
 	for i in 4:
-		var x := SLOTS[i]; var m := Mat.SLOT if i % 2 else Mat.BLACK
+		var x := SLOTS[i]; var m: Array = (Mat.SLOT if i % 2 else Mat.BLACK) if not pale else (Kit.mat(0xdedcd6, 0.5) if i % 2 else Kit.mat(0x9da3a4, 0.5))
 		for e in [-1, 1]: k.box(m, 0.18, 13.9, 0.85, x + e * 0.29, SLOT_Y, z + 0.42, 0.05)
 		k.box(Mat.HOLE, 0.5, 13.9, 0.4, x, SLOT_Y, z + 0.2)
 		for n in 46:
@@ -361,9 +393,13 @@ static func _board() -> Node3D:
 	for i in 24: k.box(Mat.HOLE, 0.32, 0.32, 0.04, PLUG24.x - 0.25 + (i % 2) * 0.5, PLUG24.y - 2.4 + (i >> 1) * 0.436, z + 1.1)
 	for i in 8: k.box(Mat.HOLE, 0.36, 0.36, 0.04, PLUGCPU.x - 0.78 + (i % 4) * 0.52, PLUGCPU.y - 0.25 + (i >> 2) * 0.5, z + 1.1)
 	# rear port cover and ports, which poke out of the back of the case
-	k.box(Mat.ANOD, 3.3, 12.8, 3.2, -17.6, 27.8, z + 1.6, 0.3).box(Mat.STEEL, 0.1, 12.6, 3.4, -20.75, 27.8, z + 1.75).box(Mat.SLOT, 1.9, 12.0, 2.8, -19.9, 27.8, z + 1.5)
-	for i in 9: k.box(Mat.HOLE, 2.0, 0.24, 0.04, -17.6, 22.6 + i * 0.5, z + 3.2)
-	k.box(Mat.CORAL, 2.4, 0.12, 0.05, -17.6, 28.2, z + 3.21)
+	k.box(Mat.STEEL, 0.1, 12.6, 3.4, -20.75, 27.8, z + 1.75)
+	if bare: # the sockets stand open on a cheap board
+		for q in [[31.9, 3.0, 1.6], [29.1, 1.6, 3.2], [26.5, 1.6, 3.2], [24.4, 1.8, 1.8], [22.5, 1.6, 3.3]]: k.box(Mat.TIN if q[0] != 22.5 else Mat.BLACK, 2.6, q[1], q[2], -19.4, q[0], z + q[2] / 2, 0.06)
+	else:
+		k.box(hood, 3.3, 12.8, 3.2, -17.6, 27.8, z + 1.6, 0.3).box(Mat.SLOT, 1.9, 12.0, 2.8, -19.9, 27.8, z + 1.5)
+		for i in 9: k.box(Mat.HOLE, 2.0, 0.24, 0.04, -17.6, 22.6 + i * 0.5, z + 3.2)
+		k.box(accent, 2.4, 0.12, 0.05, -17.6, 28.2, z + 3.21)
 	for p in [[32.6, 1.6, 0.75, 1.7, 0], [31.2, 1.6, 0.75, 1.7, 0], [29.6, 0.9, 0.65, 1.35, 1], [28.7, 0.9, 0.65, 1.35, 1], [29.6, 2.5, 0.65, 1.35, 0], [28.7, 2.5, 0.65, 1.35, 0], [27.0, 0.9, 0.65, 1.35, 1], [26.1, 0.9, 0.65, 1.35, 1], [27.0, 2.5, 0.65, 1.35, 0], [26.1, 2.5, 0.65, 1.35, 0], [24.4, 1.6, 1.4, 1.6, 0]]:
 		k.box(Mat.TIN, 0.6, p[2], p[3], -21.05, p[0], z + p[1], 0.04).box(Mat.CORAL if p[4] else Mat.HOLE, 0.06, p[2] * 0.68, p[3] * 0.78, -21.37, p[0], z + p[1])
 	for y in [22.9, 22.1]:
@@ -384,7 +420,7 @@ static func _board() -> Node3D:
 		k.box(Mat.BLACK, a * 0.27, b * 0.27, 0.2, p.x, p.y, z + 0.1)
 		for i in a:
 			for j in b: k.box(Mat.GOLD, 0.07, 0.07, 0.75, p.x + (i - (a - 1) / 2.0) * 0.27, p.y + (j - (b - 1) / 2.0) * 0.27, z + 0.45)
-	var hd := heads(); var ink := Color(0.86, 0.9, 0.9)
+	var hd := heads(); var ink := Color(0.86, 0.9, 0.9) if not pale else Color(0.3, 0.34, 0.36)
 	for h: String in hd:
 		var p: Vector3 = hd[h]
 		if h.contains("FAN") or h == "AIO_PUMP":
@@ -411,10 +447,10 @@ static func _board() -> Node3D:
 		if Parts.own_plate(): k.cyl(Mat.STEEL, 0.42, 0.3, S.x + p.x, S.y + p.y, z + 0.15, "z", 14)
 		else: k.cyl(Mat.TIN, 0.5, 0.03, S.x + p.x, S.y + p.y, z + 0.01, "z", 20).cyl(Mat.HOLE, 0.34, 0.03, S.x + p.x, S.y + p.y, z + 0.02, "z", 16)
 	g.add_child(k.done())
-	g.add_child(text(full("board"), 0.56, Color(0.9, 0.92, 0.92), at(1.9, 9.7 if full_size else 15.1, z + 1.07)))
+	g.add_child(text(full("board"), 0.56, word, at(1.9, 9.7 if full_size else 15.1, z + 1.07)))
 	g.add_child(text("PCIE x16", 0.34, ink, at(-8.0, 18.2, z + 0.02)))
 	g.add_child(text("CPU_PWR", 0.32, ink, at(PLUGCPU.x + 2.2, PLUGCPU.y + 0.4, z + 0.02)))
-	g.add_child(text(name_of("board")[0], 0.9, Color(0.9, 0.92, 0.92), at(-17.6, 30.8, z + 3.22, 0, 0, PI / 2)))
+	if not bare: g.add_child(text(name_of("board")[0], 0.9, word if hood == cool else Color(0.9, 0.92, 0.92), at(-17.6, 30.8, z + 3.22, 0, 0, PI / 2)))
 	return g
 
 
@@ -422,24 +458,27 @@ static func _board() -> Node3D:
 static var _ram: Array = []
 static func ram() -> Node3D:
 	if _ram.is_empty():
+		var how := Parts.of("ram"); var top: float = clampf(how.mm / 10.0 - 0.35, 2.9, 4.05); var skin := Kit.mat(how.skin, 0.42, 0.6 if how.skin != 0xe4e2dc else 0.0, Kit.BRUSHED); var hue := Color(how.skin * 256 + 255).get_luminance() > 0.4
+		if not how.lit: top = maxf(top, 3.3) + 0.1
 		var k := Kit.new(); k.box(Mat.PCB, 0.14, 13.3, 3.2, 0, 0, 1.75)
 		for i in 46:
 			var y := -6.1 + i * 0.27
 			if absf(y - 0.5) > 0.2:
 				for e in [-1, 1]: k.box(Mat.GOLD, 0.02, 0.16, 0.3, e * 0.08, y, 0.3)
 		for e in [-1, 1]:
-			var hs := PackedVector2Array([Vector2(-6.6, 0.75), Vector2(6.6, 0.75), Vector2(6.6, 3.2), Vector2(5.4, 3.75), Vector2(1.6, 3.75), Vector2(0.9, 3.3), Vector2(-0.9, 3.3), Vector2(-1.6, 3.75), Vector2(-5.4, 3.75), Vector2(-6.6, 3.2)])
+			var hs := PackedVector2Array([Vector2(-6.6, 0.75), Vector2(6.6, 0.75), Vector2(6.6, top - 0.5), Vector2(5.4, top), Vector2(1.6, top), Vector2(0.9, top - 0.4), Vector2(-0.9, top - 0.4), Vector2(-1.6, top), Vector2(-5.4, top), Vector2(-6.6, top - 0.5)])
 			var b := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)) if e > 0 else Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0))
-			k.add(Mat.ANOD, Kit.plate(hs, [], 0.2, 0.05), Transform3D(b, Vector3(e * 0.18, 0, 0)))
+			k.add(skin, Kit.plate(hs, [], 0.2, 0.05), Transform3D(b, Vector3(e * 0.18, 0, 0)))
 			for i in 6: k.box(Mat.HOLE, 0.02, 0.14, 1.7, e * 0.385, -6.0 + i * 0.36, 2.2)
-			k.box(Mat.CORAL, 0.02, 4.8, 0.1, e * 0.385, 3.6, 1.15)
-		var s := Kit.new(); s.box(Mat.CREAM, 0.34, 12.6, 0.7, 0, 0, 3.75, 0.14)
-		_ram = [k.mesh(), s.mesh()]
+			k.box(Mat.CORAL if not hue else Mat.GUNMETAL, 0.02, 4.8, 0.1, e * 0.385, 3.6, 1.15)
+		var s := Kit.new(); s.box(Mat.CREAM, 0.34, 12.6, 0.7, 0, 0, top, 0.14)
+		_ram = [k.mesh(), s.mesh(), top, hue]
 	var g := Node3D.new()
-	g.add_child(Kit.node(_ram[0], Kit.solid_material())); g.add_child(Kit.node(_ram[1], glow(), false)); g.add_child(halo(0.3, 1.3, at(0, 0, 4.2, 0, 0, PI / 2), 12.0))
+	g.add_child(Kit.node(_ram[0], Kit.solid_material())); 
+	if Parts.of("ram").lit: g.add_child(Kit.node(_ram[1], glow(), false)); g.add_child(halo(0.3, 1.3, at(0, 0, _ram[2] + 0.45, 0, 0, PI / 2), 12.0))
 	for e in [-1, 1]:
 		var b := Basis(Vector3(0, e, 0), Vector3(0, 0, 1), Vector3(e, 0, 0))
-		g.add_child(text(name_of("ram")[0], 0.8, Color(0.95, 0.94, 0.9), Transform3D(b, Vector3(e * 0.4, 1.4, 2.4))))
+		g.add_child(text(name_of("ram")[0], 0.8, Color(0.95, 0.94, 0.9) if not _ram[3] else Color(0.2, 0.23, 0.25), Transform3D(b, Vector3(e * 0.4, 1.4, 2.4))))
 	return g
 
 
@@ -454,7 +493,7 @@ static func _cooler() -> Node3D:
 		for y in [-7.1, 7.1]:
 			k.cyl(Mat.TIN, 0.7, 0.12, e * 2.8, y, 1.3, "z", 28, -1, 0.04)
 	if kind in ["low", "liquid"]: _low_cooler(g, k); return g
-	var tower := _tower(38); var ink := Color(0.93, 0.92, 0.88); var f := fan()
+	var tower := _tower(38); var ink := Color(0.93, 0.92, 0.88) if Parts.of("cooler").skin != "white" else Color(0.25, 0.29, 0.31); var f := cooler_fan()
 	if kind == "tower":
 		k.add_part(tower, Transform3D.IDENTITY); f.transform = at(4.75, 0, 9.2, 0, -PI / 2, 0)
 		g.add_child(text(name_of("cooler")[0], 1.25, ink, at(0, 0, 15.0, 0, 0, PI / 2)))
@@ -462,16 +501,24 @@ static func _cooler() -> Node3D:
 		for e in [-1, 1]:
 			k.add_part(tower, at(e * 4.75, 0, 0.7, 0, 0, 0.0 if e < 0 else PI))
 			for i in 5:
-				var y := (i - 2) * 0.75; k.add(Mat.COPPER, Kit.tube([Vector3(e * 0.3, y, 0.8), Vector3(e * 2.0, y, 0.95), Vector3(e * 4.2, y, 1.5)], 0.3, 12))
+				var y := (i - 2) * 0.75; k.add(_tone()[1], Kit.tube([Vector3(e * 0.3, y, 0.8), Vector3(e * 2.0, y, 0.95), Vector3(e * 4.2, y, 1.5)], 0.3, 12))
 			g.add_child(text(name_of("cooler")[0 if e < 0 else 1], 1.25, ink, at(e * 4.75, 0, 15.7, 0, 0, PI / 2)))
 		f.transform = at(0.0, 0, 9.4, 0, -PI / 2, 0)
 	g.add_child(k.done()); g.add_child(f)
 	return g
 
 
+## [fins, heat pipes, top plate] of the chosen cooler
+static func _tone() -> Array:
+	match Parts.of("cooler").skin:
+		"black": var m := Kit.mat(0x2a2e31, 0.42, 0.6); return [m, m, Kit.mat(0x1b1e20, 0.4, 0.7, Kit.BRUSHED)]
+		"white": var m := Kit.mat(0xe6e4de, 0.5, 0.0); return [m, m, m]
+	return [Mat.FIN, Mat.COPPER, Mat.ANOD]
+
+
 ## Fins with a stepped front edge, heat pipes through them, and the wire clips that hold a fan.
 static func _tower(count: int) -> Kit:
-	var k := Kit.new()
+	var k := Kit.new(); var tone := _tone(); var metal: Array = tone[0]; var pipe: Array = tone[1]
 	# fins with a stepped front edge, and heat pipes through them
 	var o := PackedVector2Array([Vector2(-3.3, -6)])
 	o.append(Vector2(3, -6))
@@ -483,25 +530,26 @@ static func _tower(count: int) -> Kit:
 		var y := 4.5 - i * 3.0
 		o.append_array([Vector2(-3.3, y + 0.7), Vector2(-2.8, y + 0.3), Vector2(-2.8, y - 0.3), Vector2(-3.3, y - 0.7)])
 	var fin := Kit.plate(o, [], 0.06)
-	for i in count: k.add(Mat.FIN, fin, at(0, 0, 3.4 + i * 0.3))
+	for i in count: k.add(metal, fin, at(0, 0, 3.4 + i * 0.3))
 	for i in 5:
 		var y := (i - 2) * 0.75; var Y := (i - 2) * 2.3
 		for e in [-1, 1]:
-			k.add(Mat.COPPER, Kit.tube([Vector3(e * 0.3, y, 0.8), Vector3(e * 1.6, y, 0.95), Vector3(e * 2.1, Y * 0.7 + y * 0.3, 2), Vector3(e * 1.9, Y, 3.6), Vector3(e * 1.9, Y, 15.0)], 0.3, 12))
-			k.add(Mat.COPPER, Kit.lathe([Vector2(0.3, 0), Vector2(0.24, 0.16), Vector2(0.1, 0.28), Vector2(0, 0.3)], 14), at(e * 1.9, Y, 15.0))
-	k.add(Mat.ANOD, Kit.plate(Kit.rounded(6.5, 12.1, 0.3), [], 0.26, 0.07), at(0, 0, 14.72))
+			k.add(pipe, Kit.tube([Vector3(e * 0.3, y, 0.8), Vector3(e * 1.6, y, 0.95), Vector3(e * 2.1, Y * 0.7 + y * 0.3, 2), Vector3(e * 1.9, Y, 3.6), Vector3(e * 1.9, Y, 15.0)], 0.3, 12))
+			k.add(pipe, Kit.lathe([Vector2(0.3, 0), Vector2(0.24, 0.16), Vector2(0.1, 0.28), Vector2(0, 0.3)], 14), at(e * 1.9, Y, 15.0))
+	k.add(tone[2], Kit.plate(Kit.rounded(6.5, 12.1, 0.3), [], 0.26, 0.07), at(0, 0, 14.72))
 	for e in [-1, 1]:
 		k.add(Mat.TIN, Kit.tube([Vector3(6.1, e * 5.25, 3.9), Vector3(6.15, e * 5.7, 4.6), Vector3(6.1, e * 6.1, 6), Vector3(2.6, e * 6.16, 7.2), Vector3(2.3, e * 6.16, 9.2), Vector3(2.6, e * 6.16, 11.2), Vector3(6.1, e * 6.1, 12.4), Vector3(6.15, e * 5.7, 13.8), Vector3(6.1, e * 5.25, 14.5)], 0.07, 6))
 	return k
 
 
 static func _low_cooler(g: Node3D, k: Kit) -> void:
+	var tone := _tone(); var metal: Array = tone[0]; var pipe: Array = tone[1]
 	var fin := Kit.plate(PackedVector2Array([Vector2(-4.6, -4.5), Vector2(4.6, -4.5), Vector2(4.6, 4.5), Vector2(-4.6, 4.5)]), [], 0.05)
-	for i in 9: k.add(Mat.FIN, fin, at(0, 0, 1.75 + i * 0.27))
+	for i in 9: k.add(metal, fin, at(0, 0, 1.75 + i * 0.27))
 	for i in 4:
 		var y := (i - 1.5) * 1.0; var Y := (i - 1.5) * 2.2
-		for e in [-1, 1]: k.add(Mat.COPPER, Kit.tube([Vector3(e * 0.3, y, 0.8), Vector3(e * 2.2, y, 0.9), Vector3(e * 4.9, Y, 1.5), Vector3(e * 5.1, Y, 2.6), Vector3(e * 4.4, Y, 3.1), Vector3(0, Y, 3.1)], 0.28, 10))
-	var f := fan(); f.transform = Transform3D(Basis(Vector3(1, 0, 0), PI) * Basis.from_scale(Vector3(0.77, 0.77, 0.9)), Vector3(0, 0, 5.25)); g.add_child(f)
+		for e in [-1, 1]: k.add(pipe, Kit.tube([Vector3(e * 0.3, y, 0.8), Vector3(e * 2.2, y, 0.9), Vector3(e * 4.9, Y, 1.5), Vector3(e * 5.1, Y, 2.6), Vector3(e * 4.4, Y, 3.1), Vector3(0, Y, 3.1)], 0.28, 10))
+	var f := cooler_fan(); f.transform = Transform3D(Basis(Vector3(1, 0, 0), PI) * Basis.from_scale(Vector3(0.77, 0.77, 0.9)), Vector3(0, 0, 5.25)); g.add_child(f)
 	for e in [-1, 1]: k.add(Mat.TIN, Kit.tube([Vector3(e * 4.05, -4.0, 6.5), Vector3(e * 4.85, -3.6, 5.6), Vector3(e * 4.85, 0, 3.4), Vector3(e * 4.85, 3.6, 5.6), Vector3(e * 4.05, 4.0, 6.5)], 0.07, 6))
 	g.add_child(k.done())
 
@@ -567,12 +615,13 @@ static func _pc_case() -> Node3D:
 	var t := Kit.new(); t.box(Mat.INNER, W - 1, 42 - SHROUD, 0.3, cx, (42 + SHROUD) / 2, TRAY + 0.5).box(Mat.SHELL, L - X0 - 1, 0.3, 21, (L + X0) / 2, SHROUD - 0.8, 1.2).box(Mat.SHELL, W - 1, 0.3, D - 1, cx, Y0 + 0.5, cz).box(Mat.SHELL, 0.4, H - 1, D - 1, X1 + 0.1, cy, cz)
 	var caster := t.done(); caster.layers = 2; g.add_child(caster)
 	var ring := Kit.new(); ring.add(Mat.CREAM, Kit.torus(1.1, 0.1, 40, 8), at(X1 - 2.4, Y1 + 0.1, 8.2, PI / 2, 0, 0)); g.add_child(ring.done_with(glow()))
-	g.add_child(text(full("case"), 0.8, Color(0.42, 0.44, 0.43), at(11.0, SHROUD - 2.0, 12.37)))
+	g.add_child(text(full("case"), 0.8, Color(0.42, 0.44, 0.43) if Color(Parts.of("case").shell * 256 + 255).get_luminance() > 0.4 else Color(0.8, 0.83, 0.84), at(11.0, SHROUD - 2.0, 12.37)))
 	return g
 
 
 ## The front panel, which comes off so the fans can go in.
 static func front() -> Node3D:
+	var pane: MeshInstance3D
 	var k := Kit.new(); var H := Y1 - Y0; var D := Z1 - Z0; var cy := (Y0 + Y1) / 2; var cz := (Z0 + Z1) / 2
 	match Parts.of("case").style:
 		"mesh":
@@ -582,10 +631,38 @@ static func front() -> Node3D:
 			var wood := [Kit.mat(0x9a6a42, 0.5), Kit.mat(0x8c5d39, 0.5), Kit.mat(0xa5744a, 0.5)]
 			for i in 9: k.box(wood[i % 3], 0.8, H - 3.4, 1.55, X1 + 0.15, cy, Z0 + 3.0 + i * 2.53, 0.22)
 			for y in [Y0 + 3, cy, Y1 - 3]: k.box(Mat.BLACK, 0.2, 0.8, D - 4, X1 - 0.3, y, cz)
+		"bars": # narrow metal bars with air between them
+			for i in 13: k.box(Mat.SHELL, 1.1, H - 3.4, 0.7, X1 + 0.2, cy, Z0 + 2.5 + i * 1.77, 0.2)
+			for y in [Y0 + 3, cy, Y1 - 3]: k.box(Mat.BLACK, 0.2, 0.8, D - 4, X1 - 0.3, y, cz)
+		"solid": # a closed door; the air comes in through slits at both sides
+			k.box(Mat.SHELL, 0.8, H - 2.6, D - 6.2, X1 + 0.35, cy, cz, 0.3)
+			for z in [Z0 + 2.3, Z1 - 2.3]:
+				k.box(Mat.BLACK, 0.3, H - 3.4, 1.7, X1 - 0.2, cy, z)
+				for i in int((H - 5.0) / 1.1): k.box(Mat.SHELL, 0.5, 0.34, 1.7, X1 + 0.05, Y0 + 2.9 + i * 1.1, z)
+		"grid": # big diamond holes
+			var a := H / 2 - 1.8; var b := D / 2 - 1.7
+			for e in [-1, 1]:
+				for i in range(-17, 18):
+					var from := Vector2(-b, i * 2.6 - e * b); var to := Vector2(b, i * 2.6 + e * b) # across, up
+					var t0 := (clampf(from.y, -a, a) - from.y) / (to.y - from.y); var t1 := (clampf(to.y, -a, a) - from.y) / (to.y - from.y)
+					if t1 - t0 < 0.02: continue
+					var p := from.lerp(to, t0); var q := from.lerp(to, t1); var c := (p + q) / 2
+					k.add(Mat.SHELL, Kit.rbox(0.4, 0.42, p.distance_to(q)), Transform3D(Basis(Vector3(1, 0, 0), -(q - p).angle()), Vector3(X1 + 0.05 + e * 0.1, cy + c.y, cz + c.x)))
+			for y in [cy - a, cy + a]: k.box(Mat.SHELL, 0.5, 0.6, b * 2, X1, y, cz)
+			for z in [cz - b, cz + b]: k.box(Mat.SHELL, 0.5, a * 2, 0.6, X1, cy, z)
+		"glass": # you see the fans through it; air slips in along the edges
+			var gm := ShaderMaterial.new(); gm.shader = preload("res://shaders/glass.gdshader"); gm.set_shader_parameter("lamps", Kit.lamps())
+			pane = Kit.new().box(Mat.DARK, 0.4, H - 5.4, D - 5.4, X1 + 0.35, cy, cz, 0.12).done_with(gm)
+			for y in [Y0 + 2.6, Y1 - 2.8]: k.box(Mat.GLOSS, 0.12, 0.7, D - 5.6, X1 + 0.1, y, cz)
+			for z in [Z0 + 2.4, Z1 - 2.5]: k.box(Mat.GLOSS, 0.12, H - 5.4, 0.7, X1 + 0.1, cy, z)
+			for y in [Y0 + 4, Y1 - 4.2]:
+				for z in [Z0 + 3.4, Z1 - 3.5]: k.cyl(Mat.STEEL, 0.45, 0.9, X1 + 0.1, y, z, "x", 14)
 		_:
 			for i in int((H - 4.4) / 1.7): k.add(Mat.SHELL, Kit.rbox(1.5, 0.35, D - 3.4, 0.12), at(X1 + 0.1, Y0 + 3.0 + i * 1.7, cz, 0, 0, 0.5))
 			for z in [Z0 + 2.1, Z1 - 2.1]: k.box(Mat.SHELL, 0.7, H - 3.4, 0.6, X1, cy, z, 0.1)
-	return k.done()
+	var out := k.done()
+	if pane: out.add_child(pane)
+	return out
 
 
 static func _shift(l: PackedVector2Array, x: float, y: float) -> PackedVector2Array:
@@ -697,7 +774,7 @@ static func ssd() -> Node3D:
 
 ## The drive's heatsink. Its origin is the middle of its underside.
 static func ssd_cover() -> Node3D:
-	var k := Kit.new(); k.box(Mat.ANOD, 10.6, 2.6, 0.5, 0, 0, 0.35, 0.14)
+	var k := Kit.new(); k.box({"white": Kit.mat(0xe6e4de, 0.46, 0.1, Kit.BRUSHED), "black": Kit.mat(0x1d2023, 0.36, 0.7, Kit.BRUSHED), "silver": Mat.ALU}.get(Parts.of("board").look, Mat.ANOD), 10.6, 2.6, 0.5, 0, 0, 0.35, 0.14)
 	for i in 16: k.box(Mat.HOLE, 0.12, 1.5, 0.04, -4.4 + i * 0.36, 0, 0.6)
 	k.box(Kit.mat(0x9aa3a6, 0.85), 7.6, 1.9, 0.12, -0.2, 0, 0.05)
 	return k.done()
@@ -733,8 +810,8 @@ static func bar_wide() -> Node3D:
 
 
 static func psu() -> Node3D:
-	var k := Kit.new(); var L := 15.0
-	k.box(Mat.DARK, L, 8.6, 15, L / 2, 0, 0, 0.2)
+	var k := Kit.new(); var L := 15.0; var pale: bool = Parts.of("psu").skin == "white"; var body: Array = Mat.DARK if not pale else Kit.mat(0xe4e2dc, 0.5, 0.0, Kit.POWDER)
+	k.box(body, L, 8.6, 15, L / 2, 0, 0, 0.2)
 	for j in 9:
 		for i in 11: k.add(Mat.HOLE, Kit.cylinder(0.34, 0.34, 0.05, 6), Transform3D(Kit._axis("x"), Vector3(-0.01, -3.3 + j * 0.8, -6.0 + i * 0.78 + (j % 2) * 0.39)))
 	k.box(Mat.BLACK, 0.3, 2.2, 2.9, -0.05, -1.6, 4.4, 0.1).box(Mat.HOLE, 0.1, 1.5, 2.2, -0.2, -1.6, 4.4)
@@ -745,7 +822,7 @@ static func psu() -> Node3D:
 	for i in 8: k.box(Mat.HOLE, 0.1, 1.1, 2.6, L + 0.02, 1.7 if i > 3 else -1.2, -4.6 + (i % 4) * 3.0)
 	var g := Node3D.new(); g.add_child(k.done_wall())
 	var sw := Kit.new().box(Mat.CORAL, 0.24, 1.2, 0.8, 0, 0, 0, 0.06).done(); sw.name = "Switch"; sw.position = Vector3(-0.22, 1.6, 4.4); sw.rotation.z = 0.14; g.add_child(sw)
-	for e in [-1, 1]: g.add_child(text(full("psu"), 1.7, Color(0.93, 0.92, 0.88), at(L / 2, 0.4, e * 7.53, 0, PI if e < 0 else 0.0, 0)))
+	for e in [-1, 1]: g.add_child(text(full("psu"), 1.7, Color(0.93, 0.92, 0.88) if not pale else Color(0.25, 0.29, 0.31), at(L / 2, 0.4, e * 7.53, 0, PI if e < 0 else 0.0, 0)))
 	return g
 
 

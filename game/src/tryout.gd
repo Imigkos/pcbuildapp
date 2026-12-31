@@ -30,7 +30,7 @@ func _wait(n: int) -> void:
 
 func _pictures(where: String) -> void:
 	Parts.apply(Parts.samples()[int(OS.get_environment("PART"))]); g.faults.made = {}
-	var list := OS.get_environment("STEPS").split(",", false)
+	var list := OS.get_environment("STEPS").split(",", false); RenderingServer.render_loop_enabled = false
 	if list.is_empty():
 		for i in g.build.steps.size(): list.append(str(i))
 	await _wait(3)
@@ -41,13 +41,11 @@ func _pictures(where: String) -> void:
 		g.start_at(i)
 		for k in n:
 			var a = g.act; a.finish(); g.act_i += 1; g._begin()
-		RenderingServer.render_loop_enabled = false
 		for k in 70: # lets parts and cables come to rest without drawing
 			for id in g.build.c: if g.build.c[id].visible: g.build.c[id]._process(0.0167)
 			if g.act and not g.act is Acts.Show: g.act.tick(0.016)
 		if g.act is Acts.Show: g.act.tick(g.act.secs * 0.5)
 		if OS.get_environment("HELD") != "": _hold_half()
-		RenderingServer.render_loop_enabled = true
 		await _snap("%s/%02d-%d.png" % [where, i, n])
 	print("draws %d, triangles %d" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
@@ -102,8 +100,9 @@ func _scene(q: String, where: String) -> void:
 
 
 func _snap(file: String) -> void:
-	g.look = g.want.duplicate(); g.moved(); await _wait(6)
-	get_viewport().get_texture().get_image().save_png(file)
+	RenderingServer.render_loop_enabled = true # drawn only just before a picture is taken; without a graphics chip drawing is slow
+	g.look = g.want.duplicate(); g.moved(); await _wait(5)
+	get_viewport().get_texture().get_image().save_png(file); RenderingServer.render_loop_enabled = false
 
 
 func _touch(at: Vector2, down: bool) -> void:
@@ -221,7 +220,7 @@ func _shopping() -> bool:
 	_press("Go"); await _wait(3); var go := g.page.find_child("Go", true, false) as Button
 	if go.text != "Check that it fits": return _fail("a board that is too big for the case got through")
 	for r in Parts.ROLES: # every kind of part, every part, with too little money for the dear ones
-		Catalog.open(g, r, Parts.READY[r], func(_id): pass, {"budget": 100, "fits": true}); await _wait(1)
+		Catalog.open(g, r, Parts.READY[r], func(_id): pass, {"budget": 100, "fits": true, "pick": Parts.READY}); await _wait(1)
 		for id in Parts.LIST[r]:
 			(g.page.find_child(id, true, false).get_meta("tap") as Callable).call(); await _wait(1); var b := g.page.find_child("Choose", true, false) as Button
 			if b == null or b.disabled != (Parts.price(r, id) > 100 or not Parts.fits(Parts.READY.merged({r: id}, true))): return _fail("%s: the button is wrong" % id)
