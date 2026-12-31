@@ -14,6 +14,11 @@ var hunting := false ## a finished PC with one hidden mistake
 var quiet := false ## hints are hidden for this action
 var missed := {} ## what went wrong during practice, and how often
 var last_fault := ""
+var work := Workshop.new() ## clients, spaces and money
+var job := {} ## the client's PC on the bench, empty outside the workshop
+var queue: Array = [] ## changing a part: movements still to do, see swap.gd
+var queue_end := Callable()
+var route: Array = [] ## the steps still to do by hand when only some of them are needed
 var spins: Array = []
 var sfx := Sfx.new()
 var hints := Hints.new()
@@ -51,6 +56,7 @@ var button: Button
 var again: Button
 var speed: Button
 var third: Button
+var leave: Button
 var choices: VBoxContainer
 var ground := Node3D.new() ## the bench and what lies on it
 var root_ui: Control
@@ -64,7 +70,7 @@ func _ready() -> void:
 	add_child(pc); add_child(rig); add_child(sfx); add_child(phone); phone.g = self
 	_shell()
 	_ui()
-	phone.start()
+	phone.start(); work.setup(self)
 	print("models ready in %d ms" % (Time.get_ticks_msec() - t0))
 	view_size = get_viewport().get_visible_rect().size
 	front_page()
@@ -86,6 +92,7 @@ func _kept(mode: String) -> Dictionary:
 
 
 func _save() -> void:
+	if not job.is_empty(): work.keep(); return
 	if hunting: return
 	var f := ConfigFile.new(); f.load("user://save.cfg"); var m := "practice" if practice else "build"
 	f.set_value(m, "step", index); f.set_value(m, "pick", Parts.pick); f.set_value(m, "made", faults.made); f.set_value(m, "broken", faults.broken); f.set_value(m, "missed", missed); f.save("user://save.cfg")
@@ -93,7 +100,7 @@ func _save() -> void:
 
 ## The finished PC, running, behind the title.
 func front_page() -> void:
-	index = -1; practice = false; hunting = false; quiet = false; act = null; faults.made.clear(); faults.broken.clear(); show_case(); _skip_to(build.steps.size()); to_case(1.0); _power_now(1.0)
+	index = -1; job = {}; queue.clear(); route.clear(); practice = false; hunting = false; quiet = false; act = null; faults.made.clear(); faults.broken.clear(); show_case(); _skip_to(build.steps.size()); to_case(1.0); _power_now(1.0)
 	want = whole(); look = want.duplicate()
 	title.text = "Build a PC"; hint.text = "One complete PC, %d steps, every one by hand and in the real order." % build.steps.size(); tip.visible = false
 	report.visible = true; count.text = ""; line.size.x = 0; buttons()
@@ -108,16 +115,20 @@ func buttons() -> void:
 	var one := ""; var two := ""; var three := ""
 	if index < 0 and not finished:
 		var s: int = _kept("build").step; var going := s > 0 and s < build.steps.size(); var p: int = _kept("practice").step
-		one = "Continue at step %d" % (s + 1) if going else "Start building"; two = "Start from the beginning" if going else ""
+		one = "Open your workshop"
+		Screens._button(self, choices, "Build", "Build a PC: step %d" % (s + 1) if going else "Learn to build a PC", false, func(): if going: resume("build") else: begin_with(Parts.pick))
 		Screens._button(self, choices, "Shop", "Choose the parts yourself", false, func(): Screens.shop(self, Parts.pick.duplicate()))
 		Screens._button(self, choices, "Practice", "Practice without hints" + (" (step %d)" % (p + 1) if p > 0 and p < build.steps.size() else ""), false, start_practice)
 		Screens._button(self, choices, "Hunt", "Find the fault in a broken PC", false, start_hunt)
 	elif finished:
 		one = "Another broken PC" if hunting else "Back to the start"; two = "Back to the start" if hunting else "See what you missed" if practice or not faults.leftovers().is_empty() else ""
-	elif act is Faults.Boot: var n: Array = act.names(); one = n[0]; two = n[1]
+	elif act is Faults.Boot:
+		var n: Array = act.names(); one = n[0]; two = n[1]
+		if not job.is_empty() and act.state == "ready" and two == "": two = "Replace a part"
 	else:
 		two = faults.may_skip(act)
 		three = "Show me how" if quiet and act != null and not act.done else ""
+	leave.visible = index >= 0; leave.text = "‹  Menu" if job.is_empty() else "‹  Workshop"
 	button.visible = one != ""; button.text = one; again.visible = two != ""; again.text = two; third.visible = three != ""; third.text = three
 
 
@@ -125,22 +136,25 @@ func _pressed() -> void:
 	if finished and hunting: start_hunt()
 	elif finished: get_tree().reload_current_scene()
 	elif act is Faults.Boot: act.pressed(0)
-	elif index < 0:
-		if again.visible: resume("build")
-		else: begin_with(Parts.pick)
+	elif index < 0: work.open()
 
 
 func _pressed_again() -> void:
 	if finished and hunting: get_tree().reload_current_scene()
 	elif finished: Screens.report(self, faults.leftovers(), missed, practice)
+	elif act is Faults.Boot and act.state == "ready": replace_part()
 	elif act is Faults.Boot: act.pressed(1)
-	elif index < 0: begin_with(Parts.pick)
 	elif faults.may_skip(act) != "": faults.skip(act); _save(); sfx.play("tick", 10, 0.4); buttons()
 
 
 func resume(mode: String) -> void:
 	var was := _kept(mode); practice = mode == "practice"; hunting = false; missed = was.missed
 	Parts.apply(was.pick); faults.made = was.made; faults.broken = was.broken; start_at(was.step)
+
+## Back to the workshop or to the first page. Everything so far is kept.
+func _leave() -> void:
+	if job.is_empty(): _save(); get_tree().reload_current_scene()
+	else: work.leave()
 
 ## A new build from the first step.
 func begin_with(pick: Dictionary) -> void: practice = false; hunting = false; missed = {}; Parts.apply(pick); faults.made = {}; faults.broken = {}; start_at(0)
@@ -222,6 +236,7 @@ func _shell() -> void:
 var _merged := {}
 func _tidy(upto: int) -> void:
 	var later := {}
+	if hunting or not job.is_empty(): for q in Swap.keeps(build): later[q] = true
 	for i in range(upto, build.steps.size()):
 		for a in build.steps[i].acts:
 			if a is Acts.Screws: later[a.list[0][0]] = true
@@ -268,11 +283,18 @@ func _begin() -> void:
 
 func _next() -> void:
 	faults.note(act)
+	if not queue.is_empty():
+		queue.pop_front()
+		if queue.is_empty(): queue_end.call()
+		else: _begin_queued()
+		return
 	if hunting and act is Faults.Boot: _found(); return
 	act_i += 1
 	if act_i < build.steps[index].acts.size(): _begin(); return
+	if not route.is_empty(): _follow_route(); return
 	if index + 1 < build.steps.size(): _enter(index + 1); return
 	# done
+	if not job.is_empty(): act = null; index = build.steps.size(); work.finished(); return
 	finished = true; act = null; index = build.steps.size(); _save(); want = whole(); var left := faults.leftovers()
 	title.text = "It runs"; hint.text = "You built a whole PC, in the order you’d do it for real." if left.is_empty() else "It runs, but not everything in it is right."; tip.visible = false; report.visible = true
 	count.text = ""; phone.fresh(); buttons()
@@ -280,7 +302,32 @@ func _next() -> void:
 	if practice: var f := ConfigFile.new(); f.load("user://save.cfg"); f.erase_section("practice"); f.save("user://save.cfg")
 
 
+## Movements outside the usual steps: [action, camera, what to do before]. Afterwards end is called.
+func run(list: Array, end: Callable) -> void: queue = list; queue_end = end; _begin_queued()
+
+func _begin_queued() -> void:
+	var q: Array = queue[0]; act = q[0]; act.g = self; act.done = false; driver.visible = false; quiet = false; _wait = 0.0; want = (q[1] as Dictionary).duplicate()
+	if (q[2] as Callable).is_valid(): (q[2] as Callable).call()
+	hint.text = act.hint; act.begin(); _say_for = 0.0; held = false; strayed = true; moved(); buttons()
+
+## Go to the next step that has to be done by hand. The ones in between are still done from before.
+func _follow_route() -> void:
+	var to: int = route.pop_front(); var from := index + 1; index = to
+	for i in range(from, to): _pass(i)
+	if build.steps[to].title == "Mount the board": for t in ["Mount the power supply", "Fit the back fan"]: _pass(step_of(t))
+	if build.steps[to].title == "First start": route.clear(); work.bench()
+	else: _enter(to)
+
+func _pass(i: int) -> void:
+	var s: Dictionary = build.steps[i]
+	if s.start.is_valid(): s.start.call()
+	for a in s.acts:
+		if a.has_meta("before"): (a.get_meta("before") as Callable).call()
+		a.finish()
+
+
 func _found() -> void:
+	if not job.is_empty(): act = null; work.finished(); return
 	var left := faults.leftovers(); var b: Faults.Boot = act; finished = true; act = null; want = whole(); tip.visible = false; report.visible = false
 	title.text = "Found it" if left.is_empty() else "Not quite"
 	hint.text = "The PC runs as it should. " + ("You went straight to the cause." if b.looks == 0 else "You looked at %d other place%s first." % [b.looks, "" if b.looks == 1 else "s"]) if left.is_empty() else "It starts, but: " + " ".join(PackedStringArray(left))
@@ -300,13 +347,14 @@ func moved() -> void: shadow_for = 4
 ## Full pages cover the 3D picture, so it doesn't have to be drawn.
 func see(on: bool) -> void: get_viewport().disable_3d = not on
 
-## A new part for one role. Free outside a job. done gets the part's id, or "" when the player backs out.
-func buy(role: String, done: Callable) -> void: done.call(Parts.pick[role])
+## A new part for one role, within the client's budget. Free outside a job. done gets the part's id, or "" when the player backs out.
+func buy(role: String, done: Callable) -> void: work.buy(role, done)
 
-## Replace a bad part by hand, then try the PC again.
-func swap(role: String) -> void:
-	buy(role, func(id: String):
-		if id != "": Parts.pick[role] = id; faults.broken.erase(role); _save())
+## Buy a new part and change it by hand, then try the PC again.
+func swap(role: String) -> void: work.replace(role)
+
+## Asks which part first.
+func replace_part() -> void: work.replace_part()
 
 ## The monitor reports every benchmark here.
 func tested(_result: Dictionary) -> void: pass
@@ -465,6 +513,10 @@ func _ui() -> void:
 	third = again.duplicate(0); third.pressed.connect(_show_me); box.add_child(third)
 	choices = VBoxContainer.new(); choices.add_theme_constant_override("separation", 14); box.add_child(choices)
 	count = _label(root, 38, 600, Color("9fb0b0")); count.position = Vector2(300, 126); count.size = Vector2(710, 60); count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	leave = Button.new(); leave.name = "Leave"; leave.focus_mode = Control.FOCUS_NONE; leave.position = Vector2(48, 104); leave.custom_minimum_size = Vector2(0, 92); leave.visible = false; leave.pressed.connect(_leave); root.add_child(leave)
+	leave.add_theme_font_override("font", Models.type(600)); leave.add_theme_font_size_override("font_size", 38)
+	for s in ["font_color", "font_hover_color", "font_pressed_color"]: leave.add_theme_color_override(s, Color("c9d0cf"))
+	for s in ["normal", "hover", "pressed"]: var b := _flat(Color(0.02, 0.04, 0.045, 0.6), 30); b.content_margin_top = 12; b.content_margin_bottom = 12; b.content_margin_left = 30; b.content_margin_right = 34; leave.add_theme_stylebox_override(s, b)
 	line = ColorRect.new(); line.color = Color("ff7a4f"); line.position = Vector2(0, 78); line.size = Vector2(0, 8); root.add_child(line)
 	root_ui = root
 	speed = Button.new(); speed.focus_mode = Control.FOCUS_NONE; speed.set_anchors_preset(Control.PRESET_TOP_LEFT); speed.position = Vector2(48, 110)

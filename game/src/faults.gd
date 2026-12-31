@@ -10,6 +10,7 @@ const LIGHT_COLOURS := [Color(1.0, 0.16, 0.1), Color(1.0, 0.72, 0.1), Color(0.95
 
 var g: Node3D
 var made := {}
+var bench = null ## the last benchmark, null after any repair
 var broken := {} ## parts that are worn out or dead: role -> kind, see docs/next.md
 var acts := {} ## the action that does each thing right
 var looks := {} ## where the closer look differs from the place to work
