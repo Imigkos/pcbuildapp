@@ -16,6 +16,7 @@ var money := START_MONEY
 var spaces := 1
 var driver := false ## the electric screwdriver
 var done := 0 ## jobs handed over
+var good := 0 ## your good name: grows with happy clients, shrinks with unhappy ones
 var stars: Array = [] ## the last ten verdicts
 var jobs: Array = [{}, {}] ## one for each space, empty when nothing stands there
 var offers: Array = []
@@ -24,12 +25,13 @@ var count := 0
 
 
 # ---------- keeping it ----------
-const KEEP := ["money", "spaces", "driver", "done", "stars", "jobs", "offers", "shelf", "count"]
+const KEEP := ["money", "spaces", "driver", "done", "good", "stars", "jobs", "offers", "shelf", "count"]
 
 func load_all() -> void:
 	var f := ConfigFile.new()
 	if f.load(FILE) == OK:
 		for k in KEEP: set(k, f.get_value("shop", k, get(k)))
+		if not f.has_section_key("shop", "good"): for n in stars: good = maxi(good + n - 2, 0) # saved by 0.6.28
 	for list in [jobs, offers]:
 		for j in list: if not j.is_empty() and not _known(j): j.clear()
 	offers = offers.filter(func(j): return not j.is_empty())
@@ -78,38 +80,53 @@ static func any_pc() -> Dictionary:
 
 
 # ---------- clients ----------
+const LEVELS := [[0, "New in town", ""], [4, "Known in the street", "PCs that only fail under load, and better pay"], [12, "Known in town", "PCs with two things wrong, and better pay"], [24, "Everybody asks for you", "Expensive PCs, and the best pay"]]
+const PAY := [1.0, 1.2, 1.45, 1.8]
+
+func level() -> int:
+	var n := 0
+	for i in LEVELS.size(): if good >= LEVELS[i][0]: n = i
+	return n
+
+func _verdict(n: int) -> void:
+	good = maxi(good + n - 2, 0); stars.append(n)
+	if stars.size() > 10: stars.pop_front()
+
 func rating() -> float: return 0.0 if stars.is_empty() else float(stars.reduce(func(a, b): return a + b, 0)) / stars.size()
 
 ## There are always three people waiting. The first one is an easy repair; builds and upgrades come once you've shown what you can do.
 func fill() -> void:
 	while offers.size() < 3:
 		var kind := "repair"; var i := offers.size()
-		if done >= 1 and not offers.any(func(q): return q.kind == "upgrade"): kind = "upgrade"
-		elif done >= 2 and not offers.any(func(q): return q.kind == "build"): kind = "build"
-		elif done == 0 and i == 1: kind = "upgrade"
-		elif done == 0 and i == 2: kind = "build"
+		if i > 0 and not offers.any(func(q): return q.kind == "upgrade"): kind = "upgrade"
+		elif i > 0 and not offers.any(func(q): return q.kind == "build"): kind = "build"
 		offers.append(make(kind))
 
 func make(kind: String) -> Dictionary:
 	count += 1; var taken := (offers + jobs).map(func(q): return q.get("who", ""))
 	var j := {"id": count, "who": NAMES.filter(func(q): return not q in taken).pick_random(), "kind": kind, "made": {}, "broken": {}, "step": -1, "route": [], "bought": [], "need": {}, "fit": {}, "started": false, "ran": false}
 	j.pick = any_pc()
+	if level() >= 3: # well known: people with good PCs come to you
+		for n in 2: var q := any_pc(); if Parts.cost(q) > Parts.cost(j.pick): j.pick = q
 	match kind:
 		"repair": _wreck(j)
 		"upgrade": _wish(j)
 		"build": _order(j)
-	j.was = j.pick.duplicate(); return j
+	j.fee = roundi(j.fee * PAY[level()] / 5.0) * 5; j.was = j.pick.duplicate(); return j
 
 static func _up(x: float, to := 10) -> int: return int(ceil(x / to)) * to
 
 
 ## Something is wrong with this one: a part that gave up, or something put together badly. Early on only ever one thing.
 func _wreck(j: Dictionary) -> void:
-	var mistake := randf() < 0.35 and done > 0
-	if mistake: j.made = slip(["cpu", "ram", "gpu", "panel", "main", "film", "cpufan", "screen"].pick_random())
-	if not mistake or (done >= 5 and randf() < 0.3):
-		var all: Dictionary = KINDS; var roles := all.keys().filter(func(r): return (done > 1 or r in ["gpu", "ram", "psu"] or done > 0 and r == "cooler"))
-		var r: String = roles.pick_random(); j.broken = {r: all[r].pick_random() if done > 0 else all[r][0]}
+	var n := level(); var both := n >= 2 and randf() < 0.45; var mistake := both or (done > 0 and randf() < 0.35)
+	if mistake: j.made = slip((["cpu", "ram", "gpu", "panel", "main", "screen"] + (["film", "cpufan"] if n > 0 else [])).pick_random())
+	if both or not mistake:
+		# what fails under load is harder to find than what is dead, so it comes later
+		var r: String = (KINDS.keys() if n > 0 else ["gpu", "ram", "psu"]).pick_random()
+		if j.made.has("film") or j.made.has("cpufan"): r = ["gpu", "ram", "psu", "drive"].pick_random()
+		j.broken = {r: KINDS[r].pick_random() if n > 0 else KINDS[r][0]}
+	j.clue = clue(j.made, j.broken)
 	var low := 0; var high := 0
 	for r in j.broken:
 		var all := fitting(j.pick, r).map(func(q): return price(r, q)); all.sort()
@@ -117,6 +134,19 @@ func _wreck(j: Dictionary) -> void:
 	if j.broken.is_empty(): low = 30; high = 160
 	j.budget = _up(maxf(randf_range(low * 1.1, maxf(high * 1.25, low * 1.4)), 30.0)); j.fee = [45, 50, 55, 60, 70].pick_random() + (45 if j.broken.has("board") else 0)
 	j.say = complaint(j.made, j.broken)
+
+## What the client answers when you ask how it began. Faults that look the same begin in different ways.
+static func clue(made: Dictionary, broken: Dictionary) -> String:
+	var out := []
+	for id in made: out.append("My cousin put in a new cooler. It has been like this since then." if id in ["film", "cpufan"] else "I cleaned it inside last weekend and pulled a few things out. I put everything back, I think.")
+	for r in broken: out.append({
+		"psu dead": "There was a pop, and it smelled burnt.", "psu weak": "It began months ago and only happens in heavy games.",
+		"board dead": "There was a storm that night. Nobody has opened it.", "cpu dead": "It simply stopped. Nobody has opened it.",
+		"ram dead": "It crashed a few times last week, with an error screen.", "ram errors": "It can happen at any time, even when I write a letter.",
+		"gpu dead": "The picture flickered for days before that.", "gpu artifacts": "Only in games. Films and letters look fine.", "gpu crash": "Only in games. Films and letters are fine.", "gpu worn": "It roars in games, and it got louder over the year.",
+		"cooler dry": "It’s years old, and nobody has ever opened it.", "cooler worn": "Something in the middle used to rattle. Now it’s quiet.",
+		"drive dead": "It got slower and slower for a week.", "drive slow": "Everything takes long to open. Once a game runs, it runs well.", "fan worn": "The noise comes from the back."}["%s %s" % [r, broken[r]]])
+	return " ".join(PackedStringArray(out))
 
 static func slip(id: String) -> Dictionary:
 	match id:
@@ -226,15 +256,13 @@ func judge(j: Dictionary, left_wrong: Array) -> Dictionary:
 	return o
 
 func hand_over(j: Dictionary, o: Dictionary) -> void:
-	money = maxi(money + o.pay + o.tip - o.back, 0); done += 1; stars.append(o.stars)
-	if stars.size() > 10: stars.pop_front()
+	money = maxi(money + o.pay + o.tip - o.back, 0); done += 1; _verdict(o.stars)
 	for q in j.bought: if not q.needed and q.role != "paste" and q.old != "": shelf.append([q.role, q.old])
 	_gone(j)
 
 ## Giving it back unfinished costs some of your good name, and any part the client didn't need.
 func give_up(j: Dictionary) -> void:
-	if j.started: stars.append(2)
-	if stars.size() > 10: stars.pop_front()
+	if j.started: _verdict(1)
 	for q in j.bought: if not q.needed: money = maxi(money - (q.eur - q.you), 0)
 	_gone(j)
 

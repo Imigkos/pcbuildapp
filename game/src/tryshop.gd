@@ -31,11 +31,13 @@ func _all() -> void:
 
 ## A thousand clients: every one can be helped within the budget, and helping them is worth it.
 func _money() -> bool:
-	var s := Shop.new(); s.done = 6; var kinds := {}; var fees := 0
+	var s := Shop.new(); s.done = 6; var kinds := {}; var twice := 0; var fees := 0
 	for n in 1000:
-		s.offers.clear(); var j := s.make(["repair", "upgrade", "build"][n % 3]); kinds[j.kind] = kinds.get(j.kind, 0) + 1
+		s.good = [0, 4, 12, 24][n / 3 % 4]; s.offers.clear(); var j := s.make(["repair", "upgrade", "build"][n % 3]); kinds[j.kind] = kinds.get(j.kind, 0) + 1
 		if j.say == "" or j.budget <= 0: return _fail("a client without words or money: %s" % j)
 		if j.kind == "repair":
+			if j.clue == "": return _fail("a client who can't say how it began: %s" % j)
+			if not j.made.is_empty() and not j.broken.is_empty(): twice += 1; if s.level() < 2: return _fail("two faults for a beginner")
 			if j.made.is_empty() and j.broken.is_empty(): return _fail("nothing is wrong with this PC")
 			var need := 0
 			for r in j.broken: var ids := Shop.fitting(j.pick, r); need += ids.map(func(q): return Shop.price(r, q)).min()
@@ -53,11 +55,12 @@ func _money() -> bool:
 	if o.back != 200 or o.stars != 4: return _fail("a wrong guess costs nothing: %s" % o)
 	s.money = 300; s.hand_over(j, o)
 	if s.money != 300 + o.pay - 200 or s.shelf != [["gpu", j.pick.gpu]] or not s.jobs[0].is_empty(): return _fail("the bill is wrong: %d %s" % [s.money, s.shelf])
+	if twice == 0: return _fail("never two things wrong")
 	print("  1000 clients: %s, %d euros each" % [kinds, fees / 1000]); return true
 
 
 func _change(role: String, pick: Dictionary) -> bool:
-	_fresh(); var s: Shop = w.shop; var j: Dictionary = s.make("repair"); j.pick = pick.duplicate(); j.was = pick.duplicate(); j.made = {}; j.broken = {"cooler": "dry"} if role == "paste" else {role: Shop.KINDS[role][0]}; j.budget = 9000
+	_fresh(); var s: Shop = w.shop; var j: Dictionary = s.make("repair"); j.pick = pick.duplicate(); j.was = pick.duplicate(); j.made = {"panel": "out"} if role == "ram" else {}; j.broken = {"cooler": "dry"} if role == "paste" else {role: Shop.KINDS[role][0]}; j.budget = 9000
 	s.offers[0] = j; w.open(); w.client(j); await w._accept(j); w.start(j); await _wait(3)
 	if not g.act is Faults.Boot: return _fail("not at the first start")
 	g.replace_part(); await _wait(2); (g.page.find_child(role, true, false) as Control).get_meta("tap").call()
@@ -76,9 +79,10 @@ func _change(role: String, pick: Dictionary) -> bool:
 			await _wait(1)
 		if not a.done: return _fail("not finished")
 		await _wait(3)
-	if not j.broken.is_empty() or not j.made.is_empty() or not j.fit.is_empty(): return _fail("still wrong: %s %s %s" % [j.broken, j.made, j.fit])
+	if not j.broken.is_empty() or not j.made.is_empty() and role != "ram" or not j.fit.is_empty(): return _fail("still wrong: %s %s %s" % [j.broken, j.made, j.fit])
 	if not await _boot(g.act): return false
 	await _wait(60)
+	if not j.made.is_empty(): return _fail("the cable is still loose")
 	if g.page == null or not j.ran: return _fail("the job isn't ready to hand over")
 	var before := s.money; _press("Hand"); await _wait(2)
 	if s.money != before + j.fee + roundi(j.fee * 0.25 / 5.0) * 5: return _fail("paid %d for a fee of %d" % [s.money - before, j.fee])
@@ -120,7 +124,7 @@ func _shot(where: String, name: String) -> void:
 func _pages(where: String) -> void:
 	seed(7); _fresh(); await _wait(3); await _shot(where, "front"); w.open(); await _shot(where, "workshop0"); var s: Shop = w.shop
 	var j: Dictionary = s.offers[0]; w.client(j); await _shot(where, "client"); await w._accept(j); await _shot(where, "job")
-	s.done = 3; s.stars = [5, 4, 5]; s.money = 420; s.spaces = 2; s.shelf = [["ram", "ram"]]; s.offers.clear(); s.fill(); var k: Dictionary = s.offers[2]; await w._accept(k); w.open(); await _shot(where, "workshop")
+	s.done = 3; s.good = 14; s.stars = [5, 4, 5]; j.asked = true; s.money = 420; s.spaces = 2; s.shelf = [["ram", "ram"]]; s.offers.clear(); s.fill(); var k: Dictionary = s.offers[2]; await w._accept(k); w.open(); await _shot(where, "workshop")
 	var b: Dictionary = s.make("build"); w.choose(b, b.pick, true); await _shot(where, "choose")
 	w.start(j); g.look = g.want.duplicate(); await _shot(where, "bench"); g.replace_part(); await _shot(where, "which"); w.buy("gpu", func(_q): pass); await _shot(where, "buy"); g.close_page()
 	if OS.get_environment("PART") != "": j.pick = Parts.whole(Parts.samples()[int(OS.get_environment("PART"))]); j.made = {}

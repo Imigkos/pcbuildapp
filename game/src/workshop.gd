@@ -91,6 +91,11 @@ func open() -> void:
 	else:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 24); v.add_child(h); h.add_child(Stars.new(shop.rating()))
 		_text(h, 38, 500, SOFT, "%d job%s done" % [shop.done, "" if shop.done == 1 else "s"]).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var n := shop.level(); _pair(v, Shop.LEVELS[n][1], "")
+		if n + 1 < Shop.LEVELS.size():
+			var from: int = Shop.LEVELS[n][0]; var to: int = Shop.LEVELS[n + 1][0]; var bar := ProgressBar.new(); bar.show_percentage = false; bar.min_value = from; bar.max_value = to; bar.value = shop.good; bar.custom_minimum_size = Vector2(0, 14); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			for q in [["background", Color("20333a")], ["fill", GOLD]]: var sb := StyleBoxFlat.new(); sb.bg_color = q[1]; sb.set_corner_radius_all(7); bar.add_theme_stylebox_override(q[0], sb)
+			v.add_child(bar); _text(v, 34, 500, GREY, "Next: " + Shop.LEVELS[n + 1][2])
 	var list := Screens._scroll(v)
 	_shelf(list)
 	_text(list, 44, 700, PALE, "Waiting for you")
@@ -169,6 +174,9 @@ func show_job(j: Dictionary) -> void:
 	if j.need.has("score"): _pair(c, "Benchmark wanted", _points(j.need.score))
 	if j.started: var n: int = j.get("points", 0); _pair(c, "Benchmark", _points(n) if n > 0 else "stopped halfway" if n < 0 else "not tested yet", PALE if n >= 0 else Screens.BAD)
 	if j.need.has("noise"): _pair(c, "At most", "%d dB" % j.need.noise)
+	if j.get("clue", "") != "":
+		if j.get("asked", false): _text(list, 42, 500, GOLD, "“%s”" % j.clue)
+		else: Screens._button(g, list, "Ask", "Ask how it began", false, func(): j.asked = true; shop.save(); show_job(j))
 	var chosen: bool = j.kind != "build" or not j.bought.is_empty()
 	if chosen: _text(list, 44, 700, PALE, "The PC"); _parts(list, j)
 	if not chosen: Screens._button(g, v, "Go", "Choose the parts", true, func(): choose(j, _start_with()))
@@ -354,8 +362,8 @@ func wrong(j: Dictionary) -> Array:
 	return o
 
 func hand_over(j: Dictionary) -> void:
-	Parts.apply(j.pick); var o := shop.judge(j, wrong(j)); shop.hand_over(j, o)
-	var v := Screens._sheet(g); _text(v, 64, 700, PALE, "%s says" % j.who); v.add_child(Stars.new(o.stars, 92))
+	Parts.apply(j.pick); var o := shop.judge(j, wrong(j)); var was := shop.level(); shop.hand_over(j, o)
+	var v := Screens._sheet(g); _text(v, 64, 700, PALE, "%s says" % j.who); var up := shop.level() > was; v.add_child(Stars.new(o.stars, 92))
 	_text(v, 46, 500, PALE, ["“I’m not coming back.”", "“Hm. That’s not what I hoped for.”", "“It works, but…”", "“Good work, thank you.”", "“Perfect. I’ll tell everybody about you.”"][o.stars - 1])
 	var list := Screens._scroll(v)
 	for t in o.lines: _text(list, 40, 500, SOFT, "•  " + t)
@@ -363,6 +371,7 @@ func hand_over(j: Dictionary) -> void:
 	if o.tip > 0: _pair(c, "Tip", "€%d" % o.tip, GREEN)
 	if o.back > 0: _pair(c, "Parts you pay for yourself", "−€%d" % o.back, Screens.BAD)
 	_pair(c, "You have now", "€%d" % shop.money)
+	if up: _text(list, 46, 700, GOLD, Shop.LEVELS[shop.level()][1] + "!"); _text(list, 40, 500, SOFT, "New clients: %s." % Shop.LEVELS[shop.level()][2])
 	g.sfx.play("start" if o.stars > 3 else "no", 40, 0.6)
 	Screens._button(g, v, "Go", "Back to the workshop", true, open)
 
