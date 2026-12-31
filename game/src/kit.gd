@@ -77,6 +77,15 @@ func screw(x: float, y: float, z: float, axis := "z", r := 0.3, m: Array = Mat.S
 	return self
 
 
+## Adds everything from another collection, moved into place.
+func add_part(other: Kit, xf: Transform3D) -> Kit:
+	var base := _v.size()
+	_v.append_array(xf * other._v); _n.append_array(Transform3D(xf.basis, Vector3.ZERO) * other._n)
+	_c.append_array(other._c); _u.append_array(other._u)
+	for q in other._i: _i.append(q + base)
+	return self
+
+
 func mesh() -> ArrayMesh:
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)

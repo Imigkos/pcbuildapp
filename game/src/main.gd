@@ -1,90 +1,244 @@
 extends Node3D
-## Phone test: slide the graphics card in, plug in its power, press the button.
+## Runs the build: shows one step at a time, moves the camera and passes touches to the current action.
 
-enum Step { CARD, CABLE, POWER, DONE }
-
-const TEXTS := {
-	Step.CARD: ["Fit the graphics card", "Drag the card to the long steel slot. Then keep pushing towards the board until it clicks.", "The gold edge goes in first and the ports face the back of the PC."],
-	Step.CABLE: ["Plug in its power", "Drag the plug to the socket on the card’s long side. Push until it clicks.", "Leave no gap at the plug. Keep the first 35 mm of this cable straight."],
-	Step.POWER: ["Switch it on", "Press the button below.", ""],
-	Step.DONE: ["It runs", "Drag to look around, pinch to zoom.", ""],
-}
-
-var step := Step.CARD
 var cam := Camera3D.new()
-var look := {"at": Vector3(1, 19, 0), "yaw": -0.42, "tilt": 0.16, "dist": 118.0}
+var look := {"at": Vector3(2, 18, 0), "yaw": 0.40, "tilt": 0.14, "dist": 128.0}
 var want := look.duplicate()
-var card: Node3D
-var plug: Node3D
-var cable: Cable
-var pane: Node3D
+var pc := Node3D.new() ## the case and everything fixed to it
+var rig := Node3D.new() ## the board and everything fitted on it
+var driver: Node3D
+var build := Build.new()
 var spins: Array = []
 var sfx := Sfx.new()
 var hints := Hints.new()
 var env: Environment
 var key: DirectionalLight3D
+var view_size := Vector2(1080, 2340)
 
 var power := 0.0
-var power_on := false
 var angle := 0.0
+var index := -1 ## step on screen, -1 is the front page
+var act_i := 0
+var act: Acts.Act
+var finished := false
+var _wait := 0.0
+var _say_for := 0.0
 
-# dragging
 var touches := {}
-var held := "" # what the finger holds: card, plug, view
-var along := 0.0 # 0 = lined up in front of the slot, 1 = fully in
-var railed := false
-var seated := false
-var hold_offset := Vector3.ZERO
-var card_free := Transform3D(Basis.from_euler(Vector3(0.5, 0.30, -0.05)), Vector3(-9, 0.5, 30))
-var card_want: Transform3D
-var plug_free := Vector3(6.5, 6.2, 11.6)
-var plug_want := Vector3.ZERO
+var held := false
 
-# speed
 var frames: Array[float] = []
-var fps_text := "measuring"
+var fps_text := ""
 var worst := 0.0
-var settle := 2.0
+var settle := 3.0
 var light := false
 
 var title: Label
 var hint: Label
 var tip: Label
-var button: Button
-var speed: Button
 var report: Label
+var count: Label
+var line: ColorRect
+var button: Button
+var again: Button
+var speed: Button
+var root_ui: Control
+var page: Control
 
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	Models.glows.clear()
 	_world()
-	add_child(Models.pc_case())
-	add_child(Models.board())
-	var c := Models.cooler(); c.position = Models.SOCKET + Vector3(0, 0, 0.5); add_child(c); spins.append(c.find_children("Spin", "", true, false)[0])
-	for i in [1, 3]:
-		var r := Models.ram(); r.position = Vector3(Models.SLOTS[i], Models.SLOT_Y, Models.B.z + 0.5); add_child(r)
-	for y in [10.5, 22.6, 34.7]: _fan(Vector3(22.9, y, 0), Vector3(0, -PI / 2, 0))
-	_fan(Vector3(-19.2, 29.4, 1.8), Vector3(0, -PI / 2, 0))
-	card = Models.gpu(); add_child(card); spins.append_array(card.find_children("Spin", "", true, false))
-	cable = Cable.new(); add_child(cable); cable.setup(6, 2, 0.17, 0.33)
-	cable.src = Vector3(9.4, Models.SHROUD + 0.1, 6.55); cable.src_dir = Vector3(0, 1, 0); cable.plug_at = plug_free; cable.fit_length(plug_free)
-	plug = Models.plug(); add_child(plug)
-	pane = Models.glass(); add_child(pane); pane.position = Vector3(62, 18.9, 13.9); pane.visible = false
-	add_child(sfx)
+	add_child(pc); add_child(rig); add_child(sfx)
+	pc.add_child(Models.pc_case()); rig.add_child(Models.board())
+	var pb := Models.power_button(); pb.position = Vector3(22.6, Models.Y1 + 0.1, 8.2); pc.add_child(pb)
+	for y in [10.5, 22.6, 34.7]:
+		var f := Models.fan(); f.position = Vector3(22.9, y, 0); f.rotation = Vector3(0, -PI / 2, 0); pc.add_child(f); spins.append(f.get_node("Spin"))
+	driver = Models.screwdriver(); driver.visible = false; add_child(driver)
+	build.setup(self)
 	_ui()
-	card_want = card_free; card.transform = card_free; plug_want = plug_free
-	_solids(); cable.reset()
-	_enter(Step.CARD)
 	print("models ready in %d ms" % (Time.get_ticks_msec() - t0))
-	if OS.has_feature("editor") or not OS.has_feature("mobile"):
-		var shot := OS.get_environment("SHOT")
-		if shot != "": _shots(shot)
-		if OS.get_environment("TOUCH") != "": _try_touch()
+	view_size = get_viewport().get_visible_rect().size
+	front_page()
+	print("front page ready in %d ms" % (Time.get_ticks_msec() - t0))
+	if not OS.has_feature("mobile"):
+		if OS.get_environment("SHOT") != "" or OS.get_environment("TOUCH") != "":
+			var t := preload("res://src/tryout.gd").new(); t.g = self; add_child(t)
 
 
-func _fan(p: Vector3, r: Vector3) -> void:
-	var f := Models.fan(); f.position = p; f.rotation = r; add_child(f); spins.append(f.get_node("Spin"))
+# ---------- the build ----------
+func saved() -> int:
+	var f := ConfigFile.new()
+	return clampi(f.get_value("build", "step", 0), 0, build.steps.size()) if f.load("user://save.cfg") == OK else 0
+
+
+func _save() -> void:
+	var f := ConfigFile.new(); f.set_value("build", "step", index); f.save("user://save.cfg")
+
+
+## The finished PC, running, behind the title.
+func front_page() -> void:
+	index = -1; show_case(); _skip_to(build.steps.size()); to_case(1.0); power = 1.0
+	want = {"at": Vector3(2, 18, 0), "yaw": 0.40, "tilt": 0.14, "dist": 130.0}; look = want.duplicate()
+	title.text = "Build a PC"; hint.text = "One complete PC, %d steps, every one by hand and in the real order." % build.steps.size(); tip.visible = false
+	var s := saved()
+	button.visible = true; button.text = "Continue at step %d" % (s + 1) if s > 0 and s < build.steps.size() else "Start building"
+	again.visible = s > 0 and s < build.steps.size(); report.visible = true; count.text = ""; line.size.x = 0
+
+
+func _pressed() -> void:
+	if finished: get_tree().reload_current_scene()
+	else: start_at(saved() if again.visible else 0)
+
+
+## Build state is easiest to trust from a clean start, so the scene is made anew and stepped forward.
+func start_at(i: int) -> void:
+	_reset_parts(); _skip_to(i)
+	if i > _case_step(): pc.visible = true; index = i; to_case(1.0)
+	else: _to_table()
+	power = 0.0; report.visible = false; button.visible = false; again.visible = false; _enter(i)
+
+
+func _case_step() -> int:
+	for i in build.steps.size():
+		if build.steps[i].title == "Open the case": return i
+	return 0
+
+
+func _reset_parts() -> void:
+	for n in [pc, rig]:
+		for q in n.get_children(): q.queue_free()
+	Models.glows = Models.glows.filter(func(m): return m.get_reference_count() > 0); Models.glows.clear(); spins.clear()
+	pc.add_child(Models.pc_case()); rig.add_child(Models.board()); rig.transform = Build.LIE
+	var pb := Models.power_button(); pb.position = Vector3(22.6, Models.Y1 + 0.1, 8.2); pc.add_child(pb)
+	for y in [10.5, 22.6, 34.7]:
+		var f := Models.fan(); f.position = Vector3(22.9, y, 0); f.rotation = Vector3(0, -PI / 2, 0); pc.add_child(f); spins.append(f.get_node("Spin"))
+	build = Build.new(); build.setup(self)
+
+
+func _skip_to(n: int) -> void:
+	lay_solids(n > 16)
+	for i in n:
+		var s: Dictionary = build.steps[i]
+		if s.start.is_valid(): s.start.call()
+		for a in s.acts:
+			if a.has_meta("before"): (a.get_meta("before") as Callable).call()
+			a.finish()
+	close_page()
+
+
+func _enter(i: int) -> void:
+	index = i; act_i = 0; finished = false; _save()
+	var s: Dictionary = build.steps[i]
+	if s.start.is_valid(): s.start.call()
+	title.text = s.title; tip.text = s.tip; tip.visible = true
+	count.text = "Step %d of %d" % [i + 1, build.steps.size()]
+	create_tween().tween_property(line, "size:x", view_size.x * (i + 1.0) / build.steps.size(), 0.5)
+	_begin()
+
+
+func _begin() -> void:
+	var s: Dictionary = build.steps[index]
+	act = s.acts[act_i]; act.done = false; driver.visible = false
+	var v: Dictionary = act.view if not act.view.is_empty() else s.view
+	want = v.duplicate()
+	if act.has_meta("before"): (act.get_meta("before") as Callable).call()
+	act.begin(); hint.text = act.hint; _say_for = 0.0; settle = maxf(settle, 0.6)
+
+
+func _next() -> void:
+	act_i += 1
+	if act_i < build.steps[index].acts.size(): _begin(); return
+	if index + 1 < build.steps.size(): _enter(index + 1); return
+	# done
+	finished = true; act = null; index = build.steps.size(); _save()
+	want = {"at": Vector3(2, 18, 0), "yaw": 0.40, "tilt": 0.14, "dist": 130.0}
+	title.text = "It runs"; hint.text = "You built a whole PC, in the order you’d do it for real."; tip.visible = false; report.visible = true
+	button.visible = true; button.text = "Back to the start"; count.text = ""; settle = 1.0; worst = 0.0; frames.clear()
+
+
+# ---------- things steps ask for ----------
+func say(t: String) -> void:
+	hint.text = t; _say_for = 3.5
+
+func refuse(t: String) -> void:
+	sfx.play("no", 60, 0.6); say(t); _say_for = 6.0
+
+func _to_table() -> void:
+	pc.visible = false; rig.visible = true; rig.transform = Build.LIE
+	Kit.solid_material().set_shader_parameter("in_case", 0.0); Kit.solid_material().set_shader_parameter("card_at", Vector3(0, 0, 400))
+
+func show_case() -> void:
+	pc.visible = true; build.p.glass.visible = true; build.p.glass.position = Vector3(2, 18.9, Models.Z1 + 0.25)
+	for i in 2: build.p["th%d" % i].visible = true
+
+## The board moves off to the left while the case comes in from the right.
+func to_case(t: float) -> void:
+	Kit.solid_material().set_shader_parameter("in_case", 1.0)
+	pc.position.x = (1.0 - t) * 90.0
+	if index >= 0 and index <= _case_step(): rig.position.x = Build.LIE.origin.x - t * 90.0; rig.visible = t < 1.0
+	else: rig.visible = true
+
+func lay_solids(card: bool) -> void:
+	var list: Array[AABB] = [
+		AABB(Vector3(-40, -40, -40), Vector3(100, 40 + Models.SHROUD, 80)),
+		AABB(Vector3(-18.6, 4.9, -40), Vector3(24.6, 30.6, 40 + Models.B.z + 0.3)), AABB(Vector3(-40, -40, -40), Vector3(100, 100, 40 + Models.TRAY + 0.9)),
+		AABB(Vector3(21.4, -10, -20), Vector3(10, 60, 40)), AABB(Vector3(-12.6, 20.3, -9), Vector3(9.9, 12.6, 17)), AABB(Vector3(-1.1, 19.4, -9), Vector3(3.5, 14.4, 5.0)),
+	]
+	if card: list.append(AABB(Models.GPU_AT + Vector3(-2, -Models.GPU_DEEP - 0.3, 0), Vector3(Models.GPU_LEN + 2.4, Models.GPU_DEEP + 0.9, 13.2)))
+	for k in build.c:
+		if not k in ["cpufan", "screen", "mains"]: build.c[k].solids = list
+
+func power_to(v: float, secs: float) -> void:
+	create_tween().tween_property(self, "power", v, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+# ---------- the monitor ----------
+func bios(a: Acts.Act) -> void:
+	close_page()
+	var card := PanelContainer.new(); var sb := _flat(Color("0c1a24"), 28); sb.border_color = Color("1c2226"); sb.set_border_width_all(18); card.add_theme_stylebox_override("panel", sb)
+	card.set_anchors_preset(Control.PRESET_TOP_WIDE); card.offset_left = 50; card.offset_right = -50; card.offset_top = 260; root_ui.add_child(card); page = card
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 26); card.add_child(v)
+	_label(v, 50, 700, Color("8fd8ff")).text = "BIOS  ·  " + Models.full("board")
+	_label(v, 38, 500, Color("b9c7cc")).text = "The first picture you get. Check that every part is here."
+	for r in [["Processor", Models.full("cpu")], ["Memory", Models.full("ram")], ["Drive", Models.full("drive")], ["Graphics", Models.full("gpu")], ["Processor heat", "41 °C"], ["Cooler fan", "720 rpm"]]:
+		var h := HBoxContainer.new(); v.add_child(h)
+		var l := _label(h, 42, 500, Color("8fa3aa")); l.text = r[0]; l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.size_flags_stretch_ratio = 0.7
+		var q := _label(h, 42, 600, Color("f3f6f6")); q.text = r[1]; q.size_flags_horizontal = Control.SIZE_EXPAND_FILL; q.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var sp := _label(v, 46, 700, Color("ffb27a")); sp.text = "Memory speed: 4800 MT/s"
+	var note := _label(v, 38, 500, Color("b9c7cc")); note.text = "Slower than what you paid for. Turn on the memory’s own profile, called EXPO here and XMP on other boards."
+	var b := Button.new(); b.name = "Go"; b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(0, 130); b.text = "Turn on EXPO"
+	b.add_theme_font_override("font", Models.type(700)); b.add_theme_font_size_override("font_size", 46)
+	for s in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(s, Color("07121a"))
+	for s in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(s, _flat(Color("8fd8ff"), 24))
+	v.add_child(b)
+	b.pressed.connect(func():
+		sfx.play("click", 15, 0.5)
+		if b.text == "Turn on EXPO": sp.text = "Memory speed: 6000 MT/s"; sp.add_theme_color_override("font_color", Color("8ff0b8")); note.text = "Rated speed. Save it, and install the operating system from a USB stick."; b.text = "Save and exit"
+		else: close_page(); a.done = true)
+
+func close_page() -> void:
+	if page: page.queue_free(); page = null
+
+
+# ---------- camera ----------
+func _pose(l: Dictionary) -> Transform3D:
+	var b := Basis.from_euler(Vector3(-l.tilt, l.yaw, 0))
+	return Transform3D(b, l.at + b.z * l.dist)
+
+func cam_basis_wanted() -> Basis: return _pose(want).basis
+
+## The point where a spot on the screen meets a plane, seen from where the camera is going.
+func through_screen(spot: Vector2, plane: Plane) -> Vector3:
+	var x := _pose(want); var half := tan(deg_to_rad(cam.fov) * 0.5); var tall := view_size.y / view_size.x
+	var d := x.basis * Vector3((spot.x - 0.5) * 2.0 * half, -(spot.y - 0.5) * 2.0 * half * tall, -1.0)
+	var o: Vector3 = x.origin + x.basis.y * want.dist * SHIFT
+	var q = plane.intersects_ray(o, d.normalized())
+	return q if q != null and (q as Vector3).distance_to(o) < want.dist * 1.6 else o + d.normalized() * want.dist * 0.75
+
+
+const SHIFT := -0.085 ## looks a little low, so the subject sits above the text
 
 
 func _world() -> void:
@@ -129,6 +283,10 @@ func _flat(c: Color, r := 40) -> StyleBoxFlat:
 func _ui() -> void:
 	var ui := CanvasLayer.new(); add_child(ui)
 	var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; ui.add_child(root)
+	var shade := TextureRect.new(); var gt := GradientTexture2D.new(); var gr := Gradient.new() # keeps the words readable over the picture
+	gr.offsets = PackedFloat32Array([0.0, 0.38, 1.0]); gr.colors = PackedColorArray([Color(0.03, 0.055, 0.062, 0), Color(0.03, 0.055, 0.062, 0.82), Color(0.02, 0.035, 0.04, 0.97)])
+	gt.gradient = gr; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0, 1); gt.width = 8; gt.height = 256; shade.texture = gt; shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT); shade.anchor_top = 0.70; shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; root.add_child(shade)
 	hints.set_anchors_preset(Control.PRESET_FULL_RECT); hints.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(hints)
 	var box := VBoxContainer.new(); box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	box.offset_left = 72; box.offset_right = -72; box.offset_bottom = -110; box.offset_top = -110; box.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_theme_constant_override("separation", 20); root.add_child(box)
@@ -139,12 +297,19 @@ func _ui() -> void:
 	for s in ["font_color", "font_hover_color", "font_pressed_color"]: button.add_theme_color_override(s, Color("1a1412"))
 	button.add_theme_stylebox_override("normal", _flat(Color("ff7a4f"))); button.add_theme_stylebox_override("hover", _flat(Color("ff7a4f"))); button.add_theme_stylebox_override("pressed", _flat(Color("e0603a")))
 	button.pressed.connect(_pressed); box.add_child(button)
+	again = Button.new(); again.focus_mode = Control.FOCUS_NONE; again.custom_minimum_size = Vector2(0, 110); again.flat = true; again.text = "Start from the beginning"
+	again.add_theme_font_override("font", Models.type(600)); again.add_theme_font_size_override("font_size", 42)
+	for s in ["font_color", "font_hover_color", "font_pressed_color"]: again.add_theme_color_override(s, Color("c9d0cf"))
+	again.pressed.connect(func(): start_at(0)); box.add_child(again)
+	count = _label(root, 38, 600, Color("9fb0b0")); count.position = Vector2(300, 126); count.size = Vector2(710, 60); count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line = ColorRect.new(); line.color = Color("ff7a4f"); line.position = Vector2(0, 78); line.size = Vector2(0, 8); root.add_child(line)
+	root_ui = root
 	speed = Button.new(); speed.focus_mode = Control.FOCUS_NONE; speed.set_anchors_preset(Control.PRESET_TOP_LEFT); speed.position = Vector2(48, 110)
 	speed.add_theme_font_override("font", Models.type(600)); speed.add_theme_font_size_override("font_size", 36)
 	for s in ["font_color", "font_hover_color", "font_pressed_color"]: speed.add_theme_color_override(s, Color("c9d0cf"))
 	for s in ["normal", "hover", "pressed"]:
 		var b := _flat(Color(0.02, 0.04, 0.045, 0.55), 30); b.content_margin_top = 16; b.content_margin_bottom = 16; b.content_margin_left = 30; b.content_margin_right = 30; speed.add_theme_stylebox_override(s, b)
-	speed.pressed.connect(_toggle_detail); root.add_child(speed)
+	speed.visible = false; speed.pressed.connect(_toggle_detail); root.add_child(speed)
 
 
 func _toggle_detail() -> void:
@@ -155,184 +320,58 @@ func _toggle_detail() -> void:
 	settle = 1.0; worst = 0.0; frames.clear()
 
 
-func _pressed() -> void:
-	if step == Step.POWER:
-		sfx.play("click", 25, 0.7); power_on = true
-		var tw := create_tween().set_parallel(); tw.tween_property(self, "power", 1.0, 2.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		pane.visible = true
-		tw.tween_property(pane, "position", Vector3(2, 18.9, 13.9), 1.5).set_delay(1.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.chain().tween_callback(func(): sfx.play("thunk", 30, 0.6))
-		_enter(Step.DONE)
-	elif step == Step.DONE:
-		get_tree().reload_current_scene()
-
-
-# ---------- steps ----------
-func _enter(s: Step) -> void:
-	step = s; held = ""; along = 0.0; railed = false; seated = false
-	title.text = TEXTS[s][0]; hint.text = TEXTS[s][1]; tip.text = TEXTS[s][2]; tip.visible = tip.text != ""
-	button.visible = s >= Step.POWER; button.text = "Power on" if s == Step.POWER else "Start again"
-	report.visible = s == Step.DONE
-	worst = 0.0; settle = 1.0; frames.clear()
-	match s:
-		Step.CARD: _go(Vector3(2, 16, 0), 0.34, 0.26, 132)
-		Step.CABLE: _go(Vector3(3, 13, 8), 0.52, 0.24, 74)
-		Step.POWER: _go(Vector3(2, 18, 0), -0.36, 0.12, 124)
-		Step.DONE: _go(Vector3(2, 18, 0), 0.40, 0.14, 126)
-
-
-func _go(at: Vector3, yaw: float, tilt: float, dist: float) -> void:
-	want = {"at": at, "yaw": yaw, "tilt": tilt, "dist": dist}
-
-
-func _solids() -> void:
-	var list: Array[AABB] = [
-		AABB(Vector3(-40, -40, -40), Vector3(100, 40 + Models.SHROUD, 80)), # floor of the space the cable lives in
-		AABB(Vector3(-40, -40, -40), Vector3(100, 100, 40 + Models.B.z + 1.6)), # board and tray
-		AABB(Vector3(21.4, -10, -20), Vector3(10, 60, 40)), # front fans
-	]
-	if step > Step.CARD or seated: list.append(AABB(Models.GPU_AT + Vector3(-2, -Models.GPU_DEEP - 0.3, 0), Vector3(Models.GPU_LEN + 2.4, Models.GPU_DEEP + 0.9, 13.2)))
-	list.append(AABB(Vector3(-13, 20, -9), Vector3(13, 13, 16)))
-	cable.solids = list
-
-
-func _slot() -> Vector3: return Models.GPU_AT
-func _socket() -> Vector3: return Models.GPU_AT + Models.gpu_socket()
-
-
 # ---------- touch ----------
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			touches[e.index] = e.position
-			if touches.size() == 1: _grab(e.position)
-			else:
-				_drop(); held = "view"
+			held = touches.size() == 1 and act != null and _wait <= 0.0 and act.press(e.position)
+			if touches.size() == 2 and act: act.release()
 		else:
 			touches.erase(e.index)
-			if touches.is_empty(): _drop()
+			if held and act: act.release()
+			held = false
 	elif e is InputEventScreenDrag:
 		if touches.size() == 2:
 			var other := Vector2.ZERO
 			for k in touches:
 				if k != e.index: other = touches[k]
 			var before: float = (touches.get(e.index, e.position) as Vector2).distance_to(other); var after: float = e.position.distance_to(other)
-			want.dist = clampf(want.dist * before / maxf(after, 1.0), 38, 150)
+			want.dist = clampf(want.dist * before / maxf(after, 1.0), 14, 160)
 			var pan: Vector2 = e.relative * want.dist * 0.0002
-			want.at += (cam.basis.x * -pan.x + cam.basis.y * pan.y); want.at = (want.at as Vector3).clamp(Vector3(-20, 0, -8), Vector3(25, 40, 12))
+			want.at += cam.basis.x * -pan.x + cam.basis.y * pan.y
+		elif held and act: act.move(e.position, e.relative)
+		elif touches.size() == 1:
+			want.yaw -= e.relative.x * 0.004; want.tilt = clampf(want.tilt + e.relative.y * 0.004, -0.35, 1.35)
 		touches[e.index] = e.position
-		if touches.size() == 1: _drag(e.position, e.relative)
-
-
-func _grab(at: Vector2) -> void:
-	held = "view"
-	if step == Step.CARD and not seated and _near_card(at): held = "card"
-	if step == Step.CABLE and not seated and at.distance_to(cam.unproject_position(plug.global_position + Vector3(0, 0, 1))) < 170: held = "plug"
-	if held != "view":
-		sfx.play("pick", 8, 0.25)
-		var c := card_want.origin if held == "card" else plug_want
-		hold_offset = c - _on_plane(at, _reach().z); hold_offset.z = 0.0
-
-
-func _near_card(at: Vector2) -> bool:
-	for i in 9:
-		if at.distance_to(cam.unproject_position(card.transform * Vector3(2 + i * 3.5, -2, 7))) < 170: return true
-	return false
-
-
-## Where things are carried: a plane in front of the open side.
-func _reach() -> Vector3:
-	return _slot() + Vector3(0, 0, 15.5) if held == "card" else _socket() + Vector3(0, 0, 3.4)
-
-
-func _on_plane(at: Vector2, z: float) -> Vector3:
-	var o := cam.project_ray_origin(at); var d := cam.project_ray_normal(at)
-	return o + d * ((z - o.z) / d.z)
-
-
-func _drag(at: Vector2, rel: Vector2) -> void:
-	if held == "view":
-		want.yaw = clampf(want.yaw - rel.x * 0.005, -1.25, 1.25); want.tilt = clampf(want.tilt + rel.y * 0.004, -0.35, 1.1)
-		return
-	if held == "": return
-	var start := _reach(); var end := _slot() if held == "card" else _socket()
-	if not railed:
-		var q := _on_plane(at, start.z) + hold_offset
-		# the hand lets go of the offset as the part nears its place, so lining up is easy
-		var gap := cam.unproject_position(q).distance_to(cam.unproject_position(start))
-		if gap < 95:
-			railed = true; along = 0.0; sfx.play("tick", 12, 0.35); q = start
-		if held == "card": card_want = Transform3D(Basis.IDENTITY, q)
-		else: plug_want = q
-		return
-	# lined up: the finger now pushes it in
-	var a := cam.unproject_position(start); var b := cam.unproject_position(end); var dir := b - a
-	var len := maxf(dir.length(), 130.0); dir = dir.normalized() if dir.length() > 20 else Vector2.DOWN
-	var move := rel.dot(dir) / len
-	if move > 0 and along > 0.80: move *= 0.38 # contacts resist near the end
-	if move < 0 and along <= 0.001 and rel.length() > 14: # pulled away
-		railed = false; hold_offset = Vector3.ZERO; return
-	var was := along; along = clampf(along + move, 0.0, 1.0)
-	if int(was * 14) != int(along * 14) and along > 0.72: sfx.play("tick", 6, 0.2)
-	var p := start.lerp(end, along)
-	if held == "card": card_want.origin = p
-	else: plug_want = p
-	if along >= 1.0: _seat()
-
-
-func _seat() -> void:
-	seated = true
-	if held == "card":
-		sfx.play("snap", 45, 0.9); held = ""; hint.text = "Clicked in."; tip.visible = false; _solids()
-		await get_tree().create_timer(0.9).timeout
-		_enter(Step.CABLE)
-	else:
-		sfx.play("click", 35, 0.8); held = ""; cable.fit_length(plug_want); cable.length *= 1.04; cable.awake = 200; hint.text = "Clicked in, no gap."; tip.visible = false
-		await get_tree().create_timer(1.3).timeout
-		_enter(Step.POWER)
-
-
-func _drop() -> void:
-	if held == "card" and not railed: card_want = card_free
-	if held == "plug" and not railed: plug_want = plug_free
-	if railed and not seated and along > 0.4: hint.text = "Not all the way in yet. Keep pushing until it clicks."
-	held = ""
 
 
 # ---------- every frame ----------
 func _process(dt: float) -> void:
-	var f := 1.0 - exp(-dt * 7.0)
+	view_size = get_viewport().get_visible_rect().size
+	if index < 0 and touches.is_empty(): want.yaw = 0.40 + sin(Time.get_ticks_msec() * 0.00025) * 0.35
+	var f := 1.0 - exp(-dt * 5.0)
 	for k in look: look[k] = look[k].lerp(want[k], f) if look[k] is Vector3 else lerpf(look[k], want[k], f)
-	var dir := Basis.from_euler(Vector3(-look.tilt, look.yaw, 0)) * Vector3(0, 0, 1)
-	cam.position = look.at + dir * look.dist; cam.look_at(look.at); cam.v_offset = -look.dist * 0.075
-	var g := 1.0 - exp(-dt * 20.0)
-	card.transform = card.transform.interpolate_with(card_want, g)
-	Kit.solid_material().set_shader_parameter("card_at", card.transform * Vector3(15.7, -2.6, 6.6))
-	var before := cable.plug_at
-	cable.plug_at = cable.plug_at.lerp(plug_want, g); plug.position = cable.plug_at
-	if before.distance_squared_to(cable.plug_at) > 1e-6:
-		if not seated: cable.fit_length(cable.plug_at)
-		cable.awake = 90
+	cam.transform = _pose(look); cam.v_offset = look.dist * SHIFT
+	if act:
+		act.tick(dt)
+		if act.done and _wait <= 0.0: _wait = 0.15 if act is Acts.Show else 0.55
+		if _wait > 0.0:
+			_wait -= dt
+			if _wait <= 0.0: _wait = 0.0; held = false; _next()
+	if _say_for > 0.0:
+		_say_for -= dt
+		if _say_for <= 0.0 and act: hint.text = act.hint
+	if build.p.gpu.visible: Kit.solid_material().set_shader_parameter("card_at", build.p.gpu.global_transform * Vector3(15.7, -2.6, 6.6))
 	angle += dt * power * 26.0
 	for s in spins: s.rotation.z = angle
 	for m in Models.glows: m.set_shader_parameter("power", power)
 	get_node("Inside").light_energy = power * 5.0; get_node("Inside2").light_energy = power * 5.0
 	key.light_energy = lerpf(1.25, 0.62, power); env.ambient_light_energy = lerpf(0.5, 0.34, power) # the room dims so its own lights show
-	sfx.hum(power * 0.5)
-	_hints(); _measure(dt)
-
-
-func _hints() -> void:
-	hints.grab = Vector2.INF; hints.goal = Vector2.INF; hints.pushed = -1.0
-	if seated or step > Step.CABLE: return
-	var is_card := step == Step.CARD
-	var part := card.transform * Vector3(8, 0, 0.4) if is_card else plug.position + Vector3(0, 0, 1)
-	var goal := _slot() + Vector3(8, 0, 0.4) if is_card else _socket()
-	if held in ["", "view"]: hints.grab = cam.unproject_position(card.transform * Vector3(15, -2, 7) if is_card else part)
-	hints.goal = cam.unproject_position(goal)
-	if railed:
-		hints.grab = Vector2.INF
-		hints.pushed = along; hints.push_from = cam.unproject_position(part); hints.push_to = hints.goal
+	sfx.hum(power * 0.4)
+	hints.clear()
+	if act and not act.done: act.marks(hints)
+	_measure(dt)
 
 
 func _measure(dt: float) -> void:
@@ -342,59 +381,5 @@ func _measure(dt: float) -> void:
 	var sum := 0.0
 	for x in frames: sum += x
 	fps_text = "%d fps" % roundi(frames.size() / sum); frames.clear()
-	speed.text = fps_text + ("  ·  light" if light else "  ·  full")
-	report.text = "Your phone: %s\nSpeed: %s, slowest moment %d fps. Tap the number at the top to compare light and full quality." % [RenderingServer.get_video_adapter_name(), fps_text, roundi(1.0 / maxf(worst, 0.001))]
-
-
-# ---------- pictures for checking, desktop only ----------
-func _shots(where: String) -> void:
-	var snap := func(n: String):
-		look = want.duplicate(true)
-		for i in 6: await get_tree().process_frame
-		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [where, n])
-	await snap.call("1-card")
-	card_want = Transform3D(Basis.IDENTITY, _slot()); card.transform = card_want; _enter(Step.CABLE); _solids(); cable.reset(); await snap.call("2-cable")
-	plug_want = _socket(); cable.plug_at = plug_want; cable.fit_length(plug_want)
-	for i in 200: cable.step()
-	cable.draw(); await snap.call("3-plugged")
-	_enter(Step.DONE); power = 1.0; pane.visible = true; pane.position = Vector3(2, 18.9, 13.9); await snap.call("4-on")
-	want.at = Vector3(-2, 15, 6); want.yaw = -0.55; want.tilt = -0.2; want.dist = 60.0; pane.visible = false; await snap.call("5-close")
-	print("draws %d, triangles %d" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
-	get_tree().quit()
-
-
-## Plays the whole test with a simulated finger and says where it got stuck.
-func _try_touch() -> void:
-	RenderingServer.render_loop_enabled = false
-	for job in [[Step.CARD, func(): return card.transform * Vector3(15, -2, 7)], [Step.CABLE, func(): return plug.position + Vector3(0, 0, 1)]]:
-		for i in 90: await get_tree().process_frame
-		if step != job[0]: print("TOUCH FAILED at step ", step); get_tree().quit(1); return
-		var a := cam.unproject_position(job[1].call()); _finger(a, true)
-		if held == "view": print("TOUCH FAILED: grabbed nothing"); get_tree().quit(1); return
-		var start := _reach(); var shift := start - (card_want.origin if held == "card" else plug_want)
-		var over := _on_plane(a, start.z) + shift; over.z = start.z; var b := cam.unproject_position(over)
-		# the finger holds the part by an offset, so walk until it lines up
-		for i in 60:
-			if railed: break
-			var at := a.lerp(b, i / 40.0); _finger_move(at)
-			await get_tree().process_frame
-		print("lined up: ", railed)
-		var u := (cam.unproject_position(_slot() if held == "card" else _socket()) - cam.unproject_position(start)); var n := 0
-		print("push length on screen: %d" % u.length())
-		u = u.normalized() if u.length() > 20 else Vector2.DOWN
-		while not seated and n < 200:
-			n += 1; _finger_move(_last + u * 6); await get_tree().process_frame
-		print("seated: %s after %d px" % [seated, n * 6]); _finger(_last, false)
-		await get_tree().create_timer(1.6).timeout
-	var worst_bend := 0.0
-	for i in range(2, Cable.N - 2): worst_bend = maxf(worst_bend, (cable.p[i] - cable.p[i - 1]).angle_to(cable.p[i + 1] - cable.p[i]))
-	print("step %d, sharpest bend %d degrees, furthest out %.1f cm" % [step, rad_to_deg(worst_bend), Array(cable.p).map(func(q): return q.z).max()])
-	_pressed(); await get_tree().create_timer(3).timeout
-	print("TOUCH OK" if step == Step.DONE and power > 0.99 else "TOUCH FAILED at power"); get_tree().quit()
-
-
-var _last := Vector2.ZERO
-func _finger(at: Vector2, down: bool) -> void:
-	var e := InputEventScreenTouch.new(); e.position = at; e.pressed = down; _last = at; _unhandled_input(e)
-func _finger_move(at: Vector2) -> void:
-	var e := InputEventScreenDrag.new(); e.position = at; e.relative = at - _last; _last = at; _unhandled_input(e)
+	speed.visible = true; speed.text = fps_text + ("  ·  light" if light else "  ·  full")
+	report.text = "This phone: %s, %s, slowest moment %d fps. Tap the number at the top to compare light and full quality." % [RenderingServer.get_video_adapter_name(), fps_text, roundi(1.0 / maxf(worst, 0.001))]

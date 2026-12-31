@@ -15,6 +15,9 @@ var straight := 2.0 ## with the plug this makes the 35 mm that should not bend o
 var length := 20.0
 var thick := 0.55
 var stiff := 0.42
+var down := Vector3(0, -1, 0)
+var slack := 8.5
+var side0 := Vector3.RIGHT ## which way the row of wires lies at the plug
 var solids: Array[AABB] = []
 var front := 12.9 ## the glass: nothing may stick out past this
 var awake := 0
@@ -25,12 +28,13 @@ var _mat: ShaderMaterial
 var _combs: Array[Node3D] = []
 
 
-func setup(wires_across: int, rows: int, radius: float, gap: float) -> void:
+func setup(wires_across: int, rows: int, radius: float, gap: float, tint := Color("23292d"), tint2 := Color("f0552f"), combs := true) -> void:
+	thick = maxf(rows * gap * 0.5 + radius, 0.3)
 	_mat = ShaderMaterial.new()
 	_mat.shader = preload("res://shaders/cable.gdshader")
 	_mat.set_shader_parameter("radius", radius)
-	_mat.set_shader_parameter("tint", Color("23292d"))
-	_mat.set_shader_parameter("tint2", Color("f0552f"))
+	_mat.set_shader_parameter("tint", tint)
+	_mat.set_shader_parameter("tint2", tint2)
 	var v := PackedVector3Array(); var n := PackedVector3Array(); var u := PackedVector2Array(); var ix := PackedInt32Array()
 	var rings := (N - 1) * 3; var seg := 9
 	for w in wires_across:
@@ -51,6 +55,7 @@ func setup(wires_across: int, rows: int, radius: float, gap: float) -> void:
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	m.custom_aabb = AABB(Vector3(-60, -40, -40), Vector3(120, 120, 120))
 	add_child(Kit.node(m, _mat))
+	if not combs: return
 	# combs keep the wires side by side
 	var k := Kit.new(); var cw := wires_across * gap; var ch := rows * gap
 	k.box(Mat.BLACK, cw + 0.26, 0.12, 0.42, 0, ch / 2 + 0.05, 0, 0.05).box(Mat.BLACK, cw + 0.26, 0.12, 0.42, 0, -ch / 2 - 0.05, 0, 0.05).box(Mat.BLACK, 0.12, ch + 0.2, 0.42, cw / 2 + 0.08, 0, 0, 0.05).box(Mat.BLACK, 0.12, ch + 0.2, 0.42, -cw / 2 - 0.08, 0, 0, 0.05).box(Mat.BLACK, cw, 0.06, 0.4, 0, 0, 0)
@@ -60,7 +65,7 @@ func setup(wires_across: int, rows: int, radius: float, gap: float) -> void:
 
 
 func fit_length(to: Vector3) -> void:
-	length = maxf(src.distance_to(to) * 1.08 + 8.5, 13.0)
+	length = maxf(src.distance_to(to) * 1.08 + slack, slack * 1.4)
 
 
 func reset() -> void:
@@ -68,7 +73,7 @@ func reset() -> void:
 	for i in N:
 		var t := float(i) / (N - 1)
 		p[i] = src.lerp(plug_at, t) + (src_dir * 3.0 + plug_out * 2.0) * sin(t * PI)
-	for i in 60: step()
+	for i in 40: step()
 	draw()
 
 
@@ -82,7 +87,7 @@ func step() -> void:
 	reach = reach.grow(2.0)
 	for b in solids:
 		if b.intersects(reach): hit.append(b.grow(thick))
-	for i in range(2, last - held): p[i] += Vector3(0, -0.05, 0)
+	for i in range(2, last - held): p[i] += down * 0.05
 	for k in ROUNDS:
 		_pin(seg, held)
 		for i in range(2, last - held):
@@ -119,10 +124,17 @@ static func _out(q: Vector3, b: AABB) -> Vector3:
 	return q
 
 
+## The sharpest corner, measured over a centimetre or so.
+func bend() -> float:
+	var m := 0.0
+	for i in range(1, N - 1): m = maxf(m, (p[i] - p[i - 1]).angle_to(p[i + 1] - p[i]) / maxf(length / (N - 1), 0.5))
+	return m
+
+
 func draw() -> void:
 	_side.resize(N)
 	# carry a sideways direction along the cable without twist, then turn it to match the plug
-	var s := Vector3.RIGHT
+	var s := side0
 	for i in range(N - 1, -1, -1):
 		var d := (p[mini(i + 1, N - 1)] - p[maxi(i - 1, 0)]).normalized()
 		s = (s - d * s.dot(d)).normalized()
@@ -130,7 +142,7 @@ func draw() -> void:
 	_mat.set_shader_parameter("pts", p)
 	_mat.set_shader_parameter("side", _side)
 	_mat.set_shader_parameter("len", length)
-	for k in 3:
+	for k in _combs.size():
 		var i := [5, 10, 15][k] as int
 		var d := (p[i + 1] - p[i - 1]).normalized()
 		_combs[k].transform = Transform3D(Basis(_side[i], d.cross(_side[i]), d), p[i])

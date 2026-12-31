@@ -5,6 +5,7 @@ shader_type spatial;
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
 uniform float lift = 0.0; // glow used to point at a part
 // Soft shade where surfaces meet, worked out from the case walls and two big blocks (card and cooler)
+uniform float in_case = 1.0; // 0 while the board lies on the table
 uniform vec3 card_at = vec3(0.0, 0.0, 400.0);
 uniform vec3 card_half = vec3(16.5, 2.9, 6.6);
 varying vec3 wp;
@@ -32,6 +33,7 @@ float block(vec3 p, vec3 n, vec3 c, vec3 h) {
 }
 
 float occlusion(vec3 p, vec3 n) {
+	if (in_case < 0.5) return 1.0;
 	if (p.x < -20.9 || p.x > 24.6 || p.y < -5.0 || p.y > 42.4 || p.z < -10.2 || p.z > 13.0) return 1.0;
 	float o = near(p.z + 10.0, n.z) * near(p.x + 20.8, n.x) * near(42.3 - p.y, n.y);
 	if (p.y > 3.8) o *= near(p.y - 4.0, n.y);

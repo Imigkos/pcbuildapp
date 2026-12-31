@@ -11,13 +11,19 @@ const SLOT_Y := 26.6
 const GPU_AT := Vector3(-19.4, 17.4, -8.0)
 const GPU_LEN := 31.5
 const GPU_DEEP := 5.5 ## how thick the card is
+const SSD := Vector3(-5.2, 14.5, -8.15) ## contact end of the drive, which lies towards -x
+const COOLER_POSTS: Array[Vector2] = [Vector2(-2.8, 7.1), Vector2(2.8, -7.1), Vector2(2.8, 7.1), Vector2(-2.8, -7.1)] ## in cross order
+const MOUNTS: Array[Vector2] = [Vector2(-3.6, 7.1), Vector2(3.6, 7.1), Vector2(-3.6, -7.1), Vector2(3.6, -7.1)] ## holes for the cooler's bracket
+const MISSING := Vector2(-3.0, 19.0) ## the standoff the player fits
+const PSU_AT := Vector3(-20.75, -0.6, -1.5)
 const PLUG24 := Vector3(4.9, 26.5, -7.4)
 const PLUGCPU := Vector3(-14.6, 34.3, -7.4)
 const X0 := -21.0 ## back of the case
 const X1 := 25.0 ## front of the case
 const Y0 := -5.2 ## floor of the case
 const Y1 := 43.0
-const Z0 := -10.9
+const Z0 := -12.6
+const TRAY := -10.9 ## the plate the board screws onto; cables run behind it
 const Z1 := 13.6
 const SHROUD := 4.0 ## top of the power supply cover
 
@@ -92,6 +98,7 @@ static func fan() -> Node3D:
 			k.add(Mat.DARK, Kit.rbox(4.1, 0.4, 0.34, 0.1), at(cos(a) * 3.75, sin(a) * 3.75, 1.05, 0, 0, a + 0.3))
 		k.cyl(Mat.DARK, 2.0, 0.5, 0, 0, 1.0, "z", 40, -1, 0.08)
 		k.add(Mat.RUBBER, Kit.tube([Vector3(1.7, 0.9, 1.12), Vector3(3.6, 2.2, 1.25), Vector3(5.4, 3.4, 1.2), Vector3(5.98, 3.7, 0.3)], 0.1, 6))
+		fan_arrow(k)
 		var r := Kit.new()
 		r.add(Kit.mat(0x2b3236, 0.3), Kit.blades(9, 1.85, 5.5, 1.5, 0.5))
 		r.cyl(Mat.BLACK, 1.95, 1.4, 0, 0, -0.1, "z", 44, -1, 0.14).cyl(Mat.TIN, 1.25, 0.05, 0, 0, -0.81, "z", 40).cyl(Mat.CORAL, 1.08, 0.06, 0, 0, -0.82, "z", 40)
@@ -194,6 +201,13 @@ static func gpu() -> Node3D:
 	return g
 
 
+static func fan_arrow(k: Kit) -> void:
+	# the small arrow real fans have on their frame: which way the air goes
+	for e in [-1, 1]:
+		k.box(Mat.CORAL, 0.04, 0.16, 1.0, e * 6.0, -4.4, -0.2)
+		k.add(Mat.CORAL, Kit.plate(PackedVector2Array([Vector2(0, 0.36), Vector2(0, -0.36), Vector2(0.6, 0)]), [], 0.04), Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)), Vector3(e * 6.0 + (0.02 if e > 0 else 0.02), -4.4, 0.25)))
+
+
 static func gpu_socket() -> Vector3:
 	return Vector3(17.4, -0.62, 13.05)
 
@@ -224,22 +238,24 @@ static func board() -> Node3D:
 	var rnd := RandomNumberGenerator.new(); rnd.seed = 3
 	# processor socket with its lever
 	k.box(Mat.SLOT, 5.4, 6.2, 0.5, S.x, S.y, z + 0.25, 0.1)
-	k.add(Mat.STEEL, Kit.plate(Kit.rounded(5.2, 5.6, 0.3), [Kit.rounded(3.6, 3.6, 0.1, 2)], 0.14, 0.04), at(S.x, S.y, z + 0.86))
-	k.cyl(Mat.STEEL, 0.14, 5.6, S.x + 3.15, S.y - 0.3, z + 0.6, "y", 10).cyl(Mat.STEEL, 0.14, 1.0, S.x + 3.5, S.y - 3.1, z + 0.6, "x", 10)
+	k.box(Mat.GOLD, 3.7, 3.7, 0.04, S.x, S.y, z + 0.5)
+	for j in 21:
+		k.box(Mat.SLOT, 3.8, 0.07, 0.05, S.x, S.y - 1.8 + j * 0.18, z + 0.51).box(Mat.SLOT, 0.07, 3.8, 0.05, S.x - 1.8 + j * 0.18, S.y, z + 0.51)
+	k.box(Mat.SLOT, 1.0, 0.9, 0.08, S.x, S.y, z + 0.52)
+	for q in [[4.9, 0.3, 0, 2.25], [4.9, 0.3, 0, -2.25], [0.3, 4.8, 2.25, 0], [0.3, 4.8, -2.25, 0]]: k.box(Mat.BLACK, q[0], q[1], 0.36, S.x + q[2], S.y + q[3], z + 0.66, 0.04)
+	k.add(Mat.GOLD, Kit.plate(PackedVector2Array([Vector2(0, 0), Vector2(0.55, 0), Vector2(0, 0.55)]), [], 0.03), at(S.x - 2.62, S.y - 3.0, z + 0.5))
 	# power stage heatsinks: cut fins, a heat pipe across the corner
 	for i in 15: k.box(Mat.ANOD, 2.5, 0.42, 2.4, -14.2, 20.9 + i * 0.72, z + 1.4, 0.07)
 	k.box(Mat.ANOD, 1.7, 10.8, 1.7, -14.2, 25.9, z + 0.95, 0.1).box(Mat.CORAL, 0.16, 10.2, 0.06, -13.5, 25.9, z + 2.62)
-	for i in 11: k.box(Mat.ANOD, 0.42, 1.55, 2.0, -11.4 + i * 0.72, 33.1, z + 1.2, 0.07)
-	k.box(Mat.ANOD, 7.6, 1.1, 1.5, -7.8, 33.1, z + 0.85, 0.1)
-	k.add(Mat.COPPER, Kit.tube([Vector3(-14.2, 30.4, z + 1.0), Vector3(-14.0, 32.4, z + 1.0), Vector3(-12.9, 33.2, z + 1.0), Vector3(-10.8, 33.2, z + 1.0)], 0.3, 12))
 	for i in 9: k.box(Mat.CHOKE, 0.9, 0.9, 0.75, -12.3, 20.9 + i * 1.02 + (1.2 if i > 4 else 0.0), z + 0.38, 0.1)
 	for i in 7: k.box(Mat.CHOKE, 0.9, 0.9, 0.75, -11.0 + i * 1.02, 31.7, z + 0.38, 0.1)
 	# chipset cover and two drive covers
 	k.box(Mat.ANOD, 7.0, 7.2, 0.9, 1.9, 9.6, z + 0.6, 0.18).box(Mat.CORAL, 7.0, 0.22, 0.05, 1.9, 7.2, z + 1.06)
 	for i in 12: k.box(Mat.HOLE, 0.14, 1.8, 0.04, -0.4 + i * 0.42, 12.0, z + 1.05)
-	k.box(Mat.ANOD, 10.6, 2.6, 0.8, -9.8, 14.5, z + 0.65, 0.14)
+	k.box(Mat.BLACK, 0.8, 2.3, 0.6, SSD.x + 0.25, SSD.y, z + 0.3, 0.05).box(Mat.HOLE, 0.05, 1.9, 0.16, SSD.x - 0.16, SSD.y, z + 0.42).cyl(Mat.GOLD, 0.4, 0.36, SSD.x - 8.0, SSD.y, z + 0.18, "z", 6)
+	k.box(Kit.mat(0x8d969a, 0.8), 6.4, 1.9, 0.06, SSD.x - 4.2, SSD.y, z + 0.05)
 	k.box(Mat.ANOD, 10.6, 2.4, 0.8, -9.8, 9.6, z + 0.65, 0.14)
-	for y in [14.5, 9.6]:
+	for y in [9.6]:
 		for i in 16: k.box(Mat.HOLE, 0.12, 1.5, 0.04, -14.2 + i * 0.36, y, z + 1.05)
 		k.screw(-5.1, y, z + 1.04, "z", 0.24)
 	# expansion slots
@@ -259,7 +275,8 @@ static func board() -> Node3D:
 		k.box(Mat.HOLE, 0.5, 13.9, 0.4, x, SLOT_Y, z + 0.2)
 		for n in 46:
 			for e in [-1, 1]: k.box(Mat.GOLD, 0.04, 0.1, 0.3, x + e * 0.18, SLOT_Y - 6.1 + n * 0.27, z + 0.58)
-		for e in [-1, 1]: k.box(Mat.CREAM if i % 2 else Mat.DARK, 0.7, 0.8, 1.3, x, SLOT_Y + e * 7.2, z + 0.65, 0.12)
+		if i % 2 == 0:
+			for e in [-1, 1]: k.box(Mat.DARK, 0.7, 0.8, 1.3, x, SLOT_Y + e * 7.2, z + 0.65, 0.12)
 	# power plugs
 	k.box(Mat.BLACK, 1.2, 5.4, 1.1, PLUG24.x, PLUG24.y, z + 0.55, 0.05).box(Mat.BLACK, 2.4, 1.2, 1.1, PLUGCPU.x, PLUGCPU.y, z + 0.55, 0.05)
 	for i in 24: k.box(Mat.HOLE, 0.32, 0.32, 0.04, PLUG24.x - 0.25 + (i % 2) * 0.5, PLUG24.y - 2.4 + (i >> 1) * 0.436, z + 1.1)
@@ -309,7 +326,8 @@ static func board() -> Node3D:
 		for j in rnd.randi_range(1, 4):
 			var X := x + (j * 0.3 if up else 0.0); var Y := y + (0.0 if up else j * 0.3)
 			k.box(Mat.BROWN if i % 3 else Mat.CHIP, 0.11 if up else 0.2, 0.2 if up else 0.11, 0.1, X, Y, z + 0.05).box(Mat.TIN, 0.12 if up else 0.05, 0.05 if up else 0.12, 0.105, X + (0.0 if up else 0.1), Y + (0.1 if up else 0.0), z + 0.05)
-	for p in board_screws(): k.screw(p.x, p.y, z + 0.04, "z", 0.4)
+	for p in board_screws(): k.cyl(Mat.GOLD, 0.5, 0.03, p.x, p.y, z + 0.01, "z", 24).cyl(Mat.HOLE, 0.2, 0.03, p.x, p.y, z + 0.02, "z", 16)
+	for p in MOUNTS: k.cyl(Mat.STEEL, 0.42, 0.3, S.x + p.x, S.y + p.y, z + 0.15, "z", 14)
 	g.add_child(k.done())
 	g.add_child(text(full("board"), 0.56, Color(0.9, 0.92, 0.92), at(1.9, 9.7, z + 1.07)))
 	g.add_child(text("PCIE x16", 0.34, ink, at(-8.0, 18.2, z + 0.02)))
@@ -351,7 +369,7 @@ static func cooler() -> Node3D:
 	for e in [-1, 1]:
 		k.box(Mat.STEEL, 0.9, 15.2, 0.22, e * 2.8, 0, 1.15, 0.1)
 		for y in [-7.1, 7.1]:
-			k.cyl(Mat.STEEL, 0.62, 0.42, e * 2.8, y, 1.6, "z", 28, -1, 0.08).screw(e * 2.8, y, 1.8, "z", 0.5)
+			k.cyl(Mat.TIN, 0.7, 0.12, e * 2.8, y, 1.3, "z", 28, -1, 0.04)
 	# fins with a stepped front edge, and heat pipes through them
 	var o := PackedVector2Array([Vector2(-3.3, -6)])
 	o.append(Vector2(3, -6))
@@ -387,16 +405,16 @@ static func pc_case() -> Node3D:
 	var ho := []; var grom := [[9.2, 26.0, 1.7, 7.0], [9.2, 15.0, 1.7, 5.4], [-12.7, 37.4, 3.4, 1.3], [-1.0, 37.4, 3.4, 1.3]]
 	for q in grom: ho.append(_shift(Kit.rounded(q[2], q[3], 0.5, 4), q[0], q[1]))
 	for y in range(8, 40, 3): ho.append(_shift(Kit.rounded(0.35, 1.3, 0.16, 3), 12.4, y))
-	k.add(Mat.INNER, Kit.plate(Kit.rect(cx, (SHROUD + 42.4) / 2, W - 1.0, 42.4 - SHROUD), ho, 0.24, 0.04), at(0, 0, Z0 + 0.86))
-	k.box(Mat.HOLE, W - 1, H - 1, 0.1, cx, cy, Z0 + 0.3)
+	k.add(Mat.INNER, Kit.plate(Kit.rect(cx, (SHROUD + 42.4) / 2, W - 1.0, 42.4 - SHROUD), ho, 0.24, 0.04), at(0, 0, TRAY + 0.86))
 	for q in grom:
-		k.add(Mat.RUBBER, Kit.plate(Kit.rounded(q[2] + 0.5, q[3] + 0.5, 0.7, 4), [Kit.rounded(q[2] - 0.3, q[3] - 0.3, 0.4, 4)], 0.22, 0.08), at(q[0], q[1], Z0 + 1.0))
+		k.add(Mat.RUBBER, Kit.plate(Kit.rounded(q[2] + 0.5, q[3] + 0.5, 0.7, 4), [Kit.rounded(q[2] - 0.3, q[3] - 0.3, 0.4, 4)], 0.22, 0.08), at(q[0], q[1], TRAY + 1.0))
 		var tall: bool = q[3] > q[2]
 		for i in 5:
 			var t := (i / 4.0 - 0.5) * 0.8
-			k.box(Mat.RUBBER, q[2] * (1.0 if tall else 0.12), q[3] * (0.12 if tall else 1.0), 0.05, q[0] + (0.0 if tall else t * q[2]), q[1] + (t * q[3] if tall else 0.0), Z0 + 1.02)
-	for p in board_screws(): k.cyl(Mat.GOLD, 0.34, 1.2, p.x, p.y, B.z - 0.75, "z", 6)
-	for q in [[13.5, 39.5], [22, 39.5], [22, 7], [-19, 41]]: k.cyl(Mat.INNER, 0.4, 0.1, q[0], q[1], Z0 + 1.12, "z", 18, -1, 0.05)
+			k.box(Mat.RUBBER, q[2] * (1.0 if tall else 0.12), q[3] * (0.12 if tall else 1.0), 0.05, q[0] + (0.0 if tall else t * q[2]), q[1] + (t * q[3] if tall else 0.0), TRAY + 1.02)
+	for p in board_screws():
+		if p != MISSING: k.cyl(Mat.GOLD, 0.34, 1.2, p.x, p.y, B.z - 0.75, "z", 6)
+	for q in [[13.5, 39.5], [22, 39.5], [22, 7], [-19, 41]]: k.cyl(Mat.INNER, 0.4, 0.1, q[0], q[1], TRAY + 1.12, "z", 18, -1, 0.05)
 	# floor, roof frame, roof slats
 	k.box(Mat.SHELL, W, 0.6, D, cx, Y0 + 0.3, cz, 0.2)
 	for z in [Z0 + 1, Z1 - 1.1]: k.box(Mat.SHELL, W, 0.9, 2.2, cx, Y1 - 0.45, z, 0.35)
@@ -410,16 +428,13 @@ static func pc_case() -> Node3D:
 	for i in 31: k.box(Mat.MESH, 0.1, H - 4, 0.12, X1, cy, Z0 + 2 + i * 0.6)
 	# back wall: fan opening, ports, card slots, power supply
 	var zc := func(z: float) -> float: return z - cz
-	var wall := [Kit.circle(zc.call(1.8), 29.4 - cy, 5.75, 40), Kit.rect(zc.call(-7.0), 27.8 - cy, 3.5, 12.9), Kit.rect(zc.call(-1.6), 11.9 - cy, 13.4, 13.4), Kit.rect(zc.call(-1.5), -0.6 - cy, 14.4, 8.2)]
+	var wall := [Kit.circle(zc.call(1.8), 29.4 - cy, 5.75, 40), Kit.rect(zc.call(-7.0), 27.8 - cy, 3.5, 12.9), Kit.rect(zc.call(-1.6), 11.9 - cy, 13.4, 13.4), Kit.rect(zc.call(-1.5), -0.6 - cy, 12.7, 8.2)]
 	k.add(Mat.SHELL, Kit.plate(Kit.rounded(D, H, 0.3), wall, 0.3, 0.06), at(X0 + 0.15, cy, cz, 0, -PI / 2, 0))
 	for i in 7:
 		var y := 17.6 - i * 2.03
 		if i < 3: continue # the card's own bracket goes here
-		k.box(Mat.STEEL, 0.14, 1.75, 13.2, X0 - 0.1, y, -1.6, 0.04).box(Mat.STEEL, 1.1, 1.75, 0.14, X0 + 0.4, y, 5, 0.04)
-		for j in 9: k.box(Mat.HOLE, 0.18, 0.34, 0.85, X0 - 0.1, y, -6 + j * 1.05)
+		k.add_part(slot_cover_shape(), at(X0, y, 0)).screw(X0 + 0.5, y, 5.08, "z", 0.36)
 	for r in 5: k.add(Mat.STEEL, Kit.torus(1 + r * 1.15, 0.07, 40, 6), at(X0 - 0.1, 29.4, 1.8, 0, PI / 2, 0))
-	for y in [Y0 + 3, Y1 - 3]:
-		for z in [Z1 - 1.6, Z0 + 1.4]: k.cyl(Mat.STEEL, 0.7, 0.8, X0 - 0.6, y, z, "x", 24, -1, 0.1)
 	k.box(Mat.SHELL, 1.0, H, 0.9, X0 + 0.45, cy, Z1 - 0.5, 0.25)
 	# power supply cover with cable slots
 	var L := 16.8; var h := SHROUD - Y0 - 0.5
@@ -432,7 +447,6 @@ static func pc_case() -> Node3D:
 	k.box(Mat.HOLE, L - X0 - 1, 0.1, 21.5, (L + X0) / 2, SHROUD - 1.6, 1.2)
 	# ports on the roof, feet
 	k.box(Mat.BLACK, 1.5, 0.1, 0.62, 22.6, Y1 + 0.0, 4.6, 0.03).box(Mat.TIN, 1.1, 0.12, 0.16, 22.6, Y1 + 0.01, 4.6).box(Mat.BLACK, 1.5, 0.1, 0.62, 22.6, Y1, 2.8, 0.03).box(Mat.TIN, 1.1, 0.12, 0.16, 22.6, Y1 + 0.01, 2.8).box(Mat.BLACK, 1.0, 0.1, 0.44, 22.6, Y1, 1.2, 0.03)
-	k.cyl(Mat.STEEL, 0.95, 0.4, 22.6, Y1 + 0.1, 8.2, "y", 36, -1, 0.1)
 	for x in [-17.0, X1 - 4]:
 		for z in [Z0 + 3, 8.0]: k.cyl(Mat.DARK, 1.5, 0.8, x, Y0 - 0.4, z, "y", 28, -1, 0.1).cyl(Mat.RUBBER, 1.6, 0.3, x, Y0 - 0.85, z, "y", 28)
 	g.add_child(k.done())
@@ -472,4 +486,188 @@ static func plug() -> Node3D:
 	for e in [-1, 1]:
 		for i in 5: k.box(Mat.HOLE, 0.03, 0.6, 0.08, e * 1.2, 0, 1.2 + i * 0.22)
 	g.add_child(k.done())
+	return g
+
+
+# ---------- parts the player handles ----------
+static func screw(r := 0.4, long := 0.8) -> Node3D:
+	var k := Kit.new(); k.screw(0, 0, 0, "z", r).cyl(Mat.STEEL, r * 0.42, long, 0, 0, -long / 2, "z", 10)
+	return k.done()
+
+
+static func thumbscrew() -> Node3D:
+	var k := Kit.new(); k.cyl(Mat.STEEL, 0.7, 0.8, 0, 0, 0.4, "z", 24, -1, 0.1).cyl(Mat.STEEL, 0.2, 0.9, 0, 0, -0.4, "z", 10)
+	k.box(Mat.HOLE, 0.9, 0.16, 0.04, 0, 0, 0.8).box(Mat.HOLE, 0.16, 0.9, 0.04, 0, 0, 0.8)
+	for i in 18: k.box(Mat.TIN, 0.08, 0.08, 0.6, cos(i * TAU / 18) * 0.7, sin(i * TAU / 18) * 0.7, 0.4)
+	return k.done()
+
+
+static func standoff() -> Node3D:
+	return Kit.new().cyl(Mat.GOLD, 0.34, 1.2, 0, 0, 0, "z", 6).cyl(Mat.HOLE, 0.16, 0.02, 0, 0, 0.6, "z", 12).done()
+
+
+static func lever() -> Node3D:
+	return Kit.new().cyl(Mat.STEEL, 0.14, 5.6, 0, -2.8, 0.1, "y", 10).cyl(Mat.STEEL, 0.14, 1.0, 0.4, -5.6, 0.1, "x", 10).box(Mat.BLACK, 0.5, 1.1, 0.4, 0, -5.2, 0.1, 0.1).done()
+
+
+## Metal frame that holds the processor down. Hinge at the origin.
+static func cover() -> Node3D:
+	return Kit.new().add(Mat.STEEL, Kit.plate(Kit.rounded(5.2, 5.6, 0.3), [Kit.rounded(3.5, 3.5, 0.2, 2)], 0.14, 0.04), at(0, -2.75, 0)).box(Mat.STEEL, 1.4, 0.5, 0.1, 0.9, -5.7, 0.07).done()
+
+
+static func cap() -> Node3D:
+	var g := Kit.new().box(Mat.BLACK, 4.3, 4.3, 0.3, 0, -2.75, 0.25, 0.1).box(Mat.SLOT, 2, 0.5, 0.3, 0, -4.6, 0.4, 0.08).done()
+	g.add_child(text("DO NOT TOUCH PINS", 0.34, Color(0.8, 0.84, 0.84), at(0, -2.75, 0.42)))
+	return g
+
+
+static func cpu() -> Node3D:
+	var k := Kit.new(); k.box(Kit.mat(0x1f6650, 0.42), 4, 4, 0.16, 0, 0, 0.08)
+	var o := PackedVector2Array(); var q := 1.8; var n := 0.42
+	for i in 4:
+		var a := i * PI / 2
+		for v in [[-q + 0.2, -q], [-0.62, -q], [-0.45, -q + n], [0.45, -q + n], [0.62, -q], [q - 0.2, -q]]: o.append(Vector2(v[0], v[1]).rotated(a))
+	k.add(Mat.ALU, Kit.plate(o, [], 0.28, 0.06), at(0, 0, 0.18))
+	for i in 4:
+		for j in 4:
+			var p := Vector2(-0.3 + j * 0.2, -1.6).rotated(i * PI / 2); k.box(Mat.BROWN if j % 3 else Mat.TIN, 0.12, 0.12, 0.1, p.x, p.y, 0.2)
+	k.add(Mat.GOLD, Kit.plate(PackedVector2Array([Vector2(-1.97, -1.97), Vector2(-1.4, -1.97), Vector2(-1.97, -1.4)]), [], 0.03), at(0, 0, 0.155))
+	k.box(Mat.GOLD, 3.7, 3.7, 0.03, 0, 0, -0.01)
+	var g := k.done(); var ink := Color(0.28, 0.31, 0.32)
+	g.add_child(text(name_of("cpu")[0], 0.62, ink, at(0, 0.62, 0.47))); g.add_child(text(name_of("cpu")[1], 0.36, ink, at(0, 0.02, 0.47))); g.add_child(text("100-000PCB", 0.22, ink, at(0, -0.5, 0.47)))
+	return g
+
+
+static func ssd() -> Node3D:
+	var k := Kit.new(); k.box(Mat.PCB, 8, 2.2, 0.1, -4, 0, 0).box(Mat.CHIP, 1.6, 1.5, 0.14, -5.7, 0, 0.12, 0.03).box(Mat.CHIP, 1.6, 1.5, 0.14, -3.8, 0, 0.12, 0.03).box(Mat.TIN, 1.1, 1.1, 0.12, -1.9, 0, 0.11, 0.03)
+	for i in 18:
+		if i != 13: k.box(Mat.GOLD, 0.36, 0.07, 0.12, -0.15, -0.95 + i * 0.11, 0)
+	for i in 12: k.box(Mat.BROWN, 0.1, 0.16, 0.08, -0.9 - (i % 4) * 0.18, -0.7 + (i >> 2) * 0.6, 0.08)
+	k.cyl(Mat.GOLD, 0.34, 0.11, -7.95, 0, 0, "z", 18)
+	k.box(Mat.CREAM, 3.7, 1.5, 0.02, -4.75, 0, 0.2)
+	var g := k.done(); g.add_child(text("\n".join(PackedStringArray(name_of("drive"))), 0.42, Color(0.13, 0.15, 0.16), at(-4.75, 0, 0.215)))
+	return g
+
+
+## The drive's heatsink. Its origin is the middle of its underside.
+static func ssd_cover() -> Node3D:
+	var k := Kit.new(); k.box(Mat.ANOD, 10.6, 2.6, 0.5, 0, 0, 0.35, 0.14)
+	for i in 16: k.box(Mat.HOLE, 0.12, 1.5, 0.04, -4.4 + i * 0.36, 0, 0.6)
+	k.box(Kit.mat(0x9aa3a6, 0.85), 7.6, 1.9, 0.12, -0.2, 0, 0.05)
+	return k.done()
+
+
+static func latch() -> Node3D:
+	return Kit.new().box(Mat.CREAM, 0.7, 0.8, 1.3, 0, 0, 0.65, 0.12).done()
+
+
+## Plastic clip the board comes with, and the metal bar that replaces it.
+static func clip() -> Node3D:
+	return Kit.new().box(Mat.BLACK, 8.8, 1.5, 1.0, 0, 0, 0.5, 0.2).box(Mat.SLOT, 2.2, 0.7, 0.5, 0, -0.6, 1.1, 0.1).done()
+
+
+static func bar() -> Node3D:
+	var k := Kit.new(); k.box(Mat.STEEL, 8.8, 1.3, 0.24, 0, 0, 0.12, 0.1)
+	for e in [-1, 1]: k.cyl(Mat.HOLE, 0.3, 0.02, e * 3.6, 0, 0.25, "z", 16).cyl(Mat.TIN, 0.4, 1.66, e * 2.8, 0, 0.95, "z", 18, -1, 0.06).cyl(Mat.HOLE, 0.2, 0.02, e * 2.8, 0, 1.79, "z", 12)
+	return k.done()
+
+
+static func psu() -> Node3D:
+	var k := Kit.new(); var L := 15.0
+	k.box(Mat.DARK, L, 8.6, 15, L / 2, 0, 0, 0.2)
+	for j in 9:
+		for i in 11: k.add(Mat.HOLE, Kit.cylinder(0.34, 0.34, 0.05, 6), Transform3D(Kit._axis("x"), Vector3(-0.01, -3.3 + j * 0.8, -6.0 + i * 0.78 + (j % 2) * 0.39)))
+	k.box(Mat.BLACK, 0.3, 2.2, 2.9, -0.05, -1.6, 4.4, 0.1).box(Mat.HOLE, 0.1, 1.5, 2.2, -0.2, -1.6, 4.4)
+	for q in [[-1.9, 3.8], [-1.9, 5.0], [-1.2, 4.4]]: k.box(Mat.TIN, 0.3, 0.4, 0.12, -0.2, q[0], q[1])
+	k.box(Mat.BLACK, 0.3, 1.7, 1.2, -0.05, 1.6, 4.4, 0.08)
+	for i in 9: k.add(Mat.TIN, Kit.torus(0.7 + i * 0.72, 0.05, 44, 5), at(L / 2, -4.36, 0, PI / 2, 0, 0))
+	k.cyl(Mat.HOLE, 6.6, 0.06, L / 2, -4.3, 0, "y", 44)
+	for i in 8: k.box(Mat.HOLE, 0.1, 1.1, 2.6, L + 0.02, 1.7 if i > 3 else -1.2, -4.6 + (i % 4) * 3.0)
+	var g := Node3D.new(); g.add_child(k.done())
+	var sw := Kit.new().box(Mat.CORAL, 0.24, 1.2, 0.8, 0, 0, 0, 0.06).done(); sw.name = "Switch"; sw.position = Vector3(-0.22, 1.6, 4.4); sw.rotation.z = 0.14; g.add_child(sw)
+	for e in [-1, 1]: g.add_child(text(full("psu"), 1.7, Color(0.93, 0.92, 0.88), at(L / 2, 0.4, e * 7.53, 0, PI if e < 0 else 0.0, 0)))
+	return g
+
+
+static func slot_cover_shape() -> Kit:
+	var k := Kit.new(); k.box(Mat.STEEL, 0.14, 1.75, 13.2, -0.1, 0, -1.6, 0.04).box(Mat.STEEL, 1.1, 1.75, 0.14, 0.4, 0, 5, 0.04)
+	for j in 9: k.box(Mat.HOLE, 0.18, 0.34, 0.85, -0.1, 0, -6 + j * 1.05)
+	return k
+
+
+static func power_button() -> Node3D:
+	return Kit.new().cyl(Mat.STEEL, 0.95, 0.4, 0, 0, 0, "y", 36, -1, 0.1).done()
+
+
+## Solid panel on the cable side, seen from behind.
+static func back_panel() -> Node3D:
+	return Kit.new().box(Mat.SHELL, X1 - X0 - 0.3, Y1 - Y0 - 0.3, 0.3, 0, 0, 0, 0.12).done()
+
+
+## Cables that run behind the tray, tied down in the last step.
+static func back_cables() -> Node3D:
+	var k := Kit.new(); var z := TRAY - 0.1
+	var runs := [[[-3, -1], [4, 0], [7.5, 6], [9.0, 16], [9.2, 25]], [[-3, 0.6], [2, 2], [4, 8], [3.5, 20], [-4, 32], [-12.7, 37.2]], [[-3, -2], [6, -1.5], [9.4, 1.5], [9.6, 4]], [[22, 41], [14, 36], [10.5, 24], [9.4, 15.6]], [[22, 36], [12, 37.5], [4, 38], [-1, 37.4]]]
+	for r in runs.size():
+		var fat: float = [0.55, 0.42, 0.5, 0.3, 0.16][r]
+		for w in (3 if r < 3 else 1):
+			var pts := []
+			for p in runs[r]: pts.append(Vector3(p[0] + (w - 1) * 0.42 * (1 if r < 3 else 0), p[1] - (w - 1) * 0.2, z - fat * 0.5 - r * 0.12))
+			k.add(Mat.RUBBER if (w + r) % 2 else Kit.mat(0x2b3236, 0.6, 0.0, Kit.PLASTIC), Kit.tube(pts, fat * 0.42, 8, 7))
+	return k.done()
+
+
+static func tie() -> Node3D:
+	return Kit.new().box(Mat.CORAL, 3.0, 0.36, 0.16, 0, 0, -0.75, 0.05).box(Mat.CORAL, 0.16, 0.36, 0.9, 1.45, 0, -0.35, 0.05).box(Mat.CORAL, 0.16, 0.36, 0.9, -1.45, 0, -0.35, 0.05).box(Mat.CORAL, 0.6, 0.6, 0.4, 0.9, 0, -0.9, 0.08).done()
+
+
+static func film(w: float, h: float) -> Node3D:
+	var m := ShaderMaterial.new(); m.shader = preload("res://shaders/film.gdshader"); m.set_shader_parameter("size", Vector2(w, h))
+	var p := PlaneMesh.new(); p.orientation = PlaneMesh.FACE_Z; p.size = Vector2(w, h); p.subdivide_width = 40
+	var o := Kit.node(p, m, false); o.custom_aabb = AABB(Vector3(-w, -h, -4), Vector3(w * 3, h * 2, 8))
+	return o
+
+
+static func syringe() -> Node3D:
+	var k := Kit.new(); k.cyl(Mat.TIN, 0.14, 1.2, 0, 0, 0.6, "z", 12, 0.3).cyl(Mat.CREAM, 0.75, 6.0, 0, 0, 4.2, "z", 28, -1, 0.1).cyl(Kit.mat(0xaeb6b8, 0.3), 0.76, 3.4, 0, 0, 3.4, "z", 28).box(Mat.CREAM, 2.8, 0.9, 0.24, 0, 0, 7.2, 0.1)
+	var g := k.done(); var p := Kit.new().cyl(Mat.CORAL, 0.55, 4.0, 0, 0, 9.0, "z", 20).cyl(Mat.CORAL, 0.95, 0.3, 0, 0, 11.0, "z", 24, -1, 0.08).done(); p.name = "Plunger"; g.add_child(p)
+	return g
+
+
+## The working end is at the origin and the handle runs along +z.
+static func screwdriver() -> Node3D:
+	var k := Kit.new(); k.cyl(Mat.TIN, 0.1, 0.5, 0, 0, 0.25, "z", 8, 0.24).cyl(Mat.TIN, 0.25, 7.4, 0, 0, 4.2, "z", 16)
+	k.cyl(Mat.DARK, 0.75, 0.7, 0, 0, 8, "z", 24, 0.95).cyl(Mat.CORAL, 0.95, 5.6, 0, 0, 11, "z", 24, 1.12).cyl(Mat.DARK, 1.12, 0.7, 0, 0, 14.1, "z", 24, 0.85).cyl(Mat.TIN, 0.4, 0.06, 0, 0, 14.5, "z", 20)
+	for i in 8: k.add(Mat.DARK, Kit.rbox(0.34, 0.34, 4.8, 0.12), at(cos(i * PI / 4) * 1.03, sin(i * PI / 4) * 1.03, 11, 0, 0, i * PI / 4))
+	return k.done()
+
+
+## Every other plug. Front face at the origin, pushes in towards -z.
+static func plug_of(kind: String) -> Node3D:
+	var k := Kit.new(); var body := Kit.mat(0x1a1e20, 0.45, 0.0, Kit.PLASTIC); var g := Node3D.new(); var label := ""
+	match kind:
+		"main":
+			k.box(body, 1.0, 5.2, 0.7, 0, 0, 0.3, 0.05).box(body, 1.25, 5.45, 1.3, 0, 0, 1.2, 0.1).box(body, 0.16, 0.8, 1.7, 0.72, 0, 0.9, 0.05)
+			for i in 24: k.box(Mat.HOLE, 0.3, 0.3, 0.03, -0.25 + (i % 2) * 0.5, -2.4 + (i >> 1) * 0.436, -0.06)
+		"cpu", "pcie":
+			k.box(body, 2.2, 1.0, 0.7, 0, 0, 0.3, 0.05).box(body, 2.45, 1.25, 1.3, 0, 0, 1.2, 0.1).box(body, 0.6, 0.16, 1.7, 0, 0.72, 0.9, 0.05)
+			k.box(Mat.HOLE, 0.05, 1.27, 1.3, 0.0 if kind == "cpu" else 0.6, 0, 1.2) # splits 4+4 or 6+2
+			for i in 8: k.box(Mat.HOLE, 0.34, 0.34, 0.03, -0.78 + (i % 4) * 0.52, -0.25 + (i >> 2) * 0.5, -0.06)
+			label = "CPU" if kind == "cpu" else "PCIe"
+		"fan":
+			k.box(body, 1.05, 0.34, 1.1, 0, -0.04, 0.55, 0.05).box(body, 0.6, 0.1, 0.9, 0, 0.2, 0.5, 0.03)
+			for i in 4: k.box(Mat.HOLE, 0.13, 0.13, 0.03, (i - 1.5) * 0.27, 0, -0.01)
+		"panel":
+			k.box(body, 0.58, 0.26, 1.3, 0, 0, 0.65, 0.04)
+			for e in [-1, 1]: k.box(Mat.HOLE, 0.13, 0.13, 0.03, e * 0.135, 0, -0.01)
+		"audio":
+			k.box(body, 1.45, 0.62, 1.2, 0, 0, 0.6, 0.05); label = "AUDIO"
+		"usb":
+			k.box(Kit.mat(0x2457a8, 0.45, 0.0, Kit.PLASTIC), 0.62, 2.8, 0.6, 0, 0, 0.25, 0.04).box(body, 0.95, 3.3, 1.2, 0, 0, 1.1, 0.1)
+		"screen":
+			k.box(Mat.TIN, 1.5, 0.45, 0.9, 0, 0, -0.35, 0.05).box(body, 2.1, 1.05, 3.2, 0, 0, 1.7, 0.2).cyl(body, 0.42, 1.0, 0, 0, 3.7, "z", 16)
+		"mains":
+			k.box(body, 2.1, 1.4, 0.9, 0, 0, -0.2, 0.1).box(body, 2.8, 2.1, 3.0, 0, 0, 1.6, 0.4).cyl(body, 0.6, 1.4, 0, 0, 3.6, "z", 18)
+	g.add_child(k.done())
+	if label != "": g.add_child(text(label, 0.42, Color(0.9, 0.92, 0.92), at(0, 0.8 if kind != "audio" else 0.32, 1.2, -PI / 2, 0, 0)))
 	return g

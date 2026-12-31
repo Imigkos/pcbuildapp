@@ -68,9 +68,9 @@ jobs:
         run: |
           set -e
           mkdir -p out
-          sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.1.${{ github.run_number }}\"|" game/export_presets.cfg
+          sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.2.${{ github.run_number }}\"|" game/export_presets.cfg
           ~/godot/godot --headless --path game --import
-          TOUCH=1 timeout 120 ~/godot/godot --headless --path game --audio-driver Dummy 2>&1 | tee play.log
+          TOUCH=1 timeout 240 ~/godot/godot --headless --path game --audio-driver Dummy --fixed-fps 60 2>&1 | tee play.log
           grep -q "TOUCH OK" play.log
           if grep "ERROR" play.log; then exit 1; fi
           ~/godot/godot --headless --path game --export-debug Android ../out/pc-bench.apk 2>&1 | tee export.log
@@ -88,7 +88,7 @@ jobs:
         run: |
           set -e
           git tag -f phone-test && git push -f origin phone-test
-          notes="Version 0.1.${{ github.run_number }}. Open this page on your phone, tap pc-bench.apk, then allow the install."
+          notes="Version 0.2.${{ github.run_number }}. Open this page on your phone, tap pc-bench.apk, then allow the install."
           if gh release view phone-test >/dev/null 2>&1; then
             gh release upload phone-test out/pc-bench.apk --clobber && gh release edit phone-test --notes "$notes"
           else
