@@ -114,11 +114,10 @@ static func forget() -> void:
 ## Other parts were chosen, so the big ones have to be worked out again.
 static func unmake() -> void:
 	for k in _made: _made[k].free()
-	_made.clear()
+	_made.clear(); _fan.clear(); _ram.clear()
 
-static func paint(style: String) -> void:
-	Mat.SHELL = Kit.mat(0x454e53 if style == "wood" else 0xdcd8ce, 0.52, 0.0, Kit.POWDER)
-	Mat.INNER = Kit.mat(0x5b656a if style == "wood" else 0xc3c0b7, 0.62, 0.0, Kit.POWDER)
+static func paint(c: Dictionary) -> void:
+	Mat.SHELL = Kit.mat(c.shell, 0.52, 0.0, Kit.POWDER); Mat.INNER = Kit.mat(c.inner, 0.62, 0.0, Kit.POWDER)
 
 static func made(id: String, make: Callable) -> Node3D:
 	if not _made.has(id): _made[id] = make.call()
@@ -300,7 +299,7 @@ static func board() -> Node3D: return made("board", _board)
 static func _board() -> Node3D:
 	var g := Node3D.new(); var k := Kit.new(); var z := B.z; var S := SOCKET
 	var W := 24.4; var H := BOARD_TOP - BOARD_LOW; var mid := (BOARD_TOP + BOARD_LOW) / 2; var full_size := Parts.atx(); var kind := Parts.socket()
-	var cool: Array = Mat.ALU if Parts.pick.board in ["boardC", "boardD", "boardF"] else Mat.ANOD
+	var cool: Array = Mat.ALU if Parts.of("board").look == "silver" else Mat.ANOD
 	k.box(Mat.PCB, W, H, 0.17, B.x, mid, z - 0.1)
 	var face := QuadMesh.new(); face.size = Vector2(W, H)
 	var art := Kit.lit_material(preload("res://shaders/board.gdshader")); art.set_shader_parameter("art", preload("res://assets/board.png")); art.set_shader_parameter("part", H / 30.5)
@@ -448,13 +447,13 @@ static func ram() -> Node3D:
 ## Stands on the processor at the origin and grows along +z.
 static func cooler() -> Node3D: return made("cooler", _cooler)
 static func _cooler() -> Node3D:
-	var g := Node3D.new(); var k := Kit.new(); var kind: String = Parts.pick.cooler
+	var g := Node3D.new(); var k := Kit.new(); var kind := Parts.shape()
 	k.box(Mat.COPPER, 4, 4, 0.5, 0, 0, 0.25, 0.08).box(Mat.STEEL, 4.4, 4.4, 0.6, 0, 0, 0.8, 0.1)
 	for e in [-1, 1]:
 		k.box(Mat.STEEL, 0.9, 15.2, 0.22, e * 2.8, 0, 1.15, 0.1)
 		for y in [-7.1, 7.1]:
 			k.cyl(Mat.TIN, 0.7, 0.12, e * 2.8, y, 1.3, "z", 28, -1, 0.04)
-	if kind == "low": _low_cooler(g, k); return g
+	if kind in ["low", "liquid"]: _low_cooler(g, k); return g
 	var tower := _tower(38); var ink := Color(0.93, 0.92, 0.88); var f := fan()
 	if kind == "tower":
 		k.add_part(tower, Transform3D.IDENTITY); f.transform = at(4.75, 0, 9.2, 0, -PI / 2, 0)
