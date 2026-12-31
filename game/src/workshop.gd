@@ -135,19 +135,23 @@ func _buy_driver() -> void:
 func _head(v: Control, j: Dictionary) -> void:
 	_text(v, 64, 700, PALE, j.who); _text(v, 46, 500, PALE, "“%s”" % j.say)
 
+## The parts of a PC with their pictures. A tap unfolds what is known about one.
 func _parts(list: Control, j: Dictionary) -> void:
 	for r in Parts.ROLES:
-		var new: bool = j.bought.any(func(q): return q.role == r and q.id == j.pick[r])
-		_text(list, 36, 500, GREEN if new else SOFT, "%s: %s%s" % [Parts.TITLES[r], Models.brand(j.pick[r]), "  (new)" if new else ""])
+		var new: bool = j.bought.any(func(q): return q.role == r and q.id == j.pick[r]); var open_now := [null]; var body := [null]
+		body[0] = Screens._card(g, list, "Part" + r, false, func():
+			if open_now[0] != null and is_instance_valid(open_now[0]): open_now[0].queue_free(); open_now[0] = null
+			else: open_now[0] = Catalog._details(g, body[0], r, j.pick[r], j.pick))
+		Catalog.head(g, body[0], r, j.pick[r], Parts.TITLES[r], "new" if new else "", GREEN, 110)
 
 func client(j: Dictionary) -> void:
 	var v := Screens._sheet(g); _head(v, j); var list := Screens._scroll(v)
 	var c := _card(list, "Deal", Color("18272c")); _pair(c, "Can spend on parts", "€%d" % j.budget, GOLD); _pair(c, "Pays you for the work", "€%d" % j.fee, GREEN)
 	if j.need.has("score"): _pair(c, "Benchmark", _points(j.need.score))
 	if j.need.has("noise"): _pair(c, "At most", "%d dB" % j.need.noise)
+	if j.kind == "repair": _text(list, 38, 500, GOLD, "Be sure before you buy. If a part wasn’t broken, you pay for the new one yourself.")
 	if j.kind == "build": _text(list, 40, 500, SOFT, "You choose every part, build it by hand and hand it over running.")
 	else: _text(list, 44, 700, PALE, "The PC"); _parts(list, j)
-	if j.kind == "repair": _text(list, 38, 500, GOLD, "Be sure before you buy. If a part wasn’t broken, you pay for the new one yourself.")
 	if shop.free_space() >= 0: Screens._button(g, v, "Go", "Take the job", true, func(): _accept(j))
 	else: _text(v, 40, 600, GOLD, "No free space. Finish the PC you have first" + (", or buy a second space." if shop.spaces < 2 else "."))
 	Screens._button(g, v, "Back", "Back", false, open)
@@ -167,7 +171,7 @@ func show_job(j: Dictionary) -> void:
 	if j.need.has("noise"): _pair(c, "At most", "%d dB" % j.need.noise)
 	var chosen: bool = j.kind != "build" or not j.bought.is_empty()
 	if chosen: _text(list, 44, 700, PALE, "The PC"); _parts(list, j)
-	if not chosen: Screens._button(g, v, "Go", "Choose the parts", true, func(): choose(j, j.pick.duplicate()))
+	if not chosen: Screens._button(g, v, "Go", "Choose the parts", true, func(): choose(j, _start_with()))
 	elif j.ran: Screens._button(g, v, "Hand", "Hand it over to %s" % j.who, true, func(): hand_over(j)); Screens._button(g, v, "Go", "Back to the bench", false, func(): start(j))
 	else:
 		Screens._button(g, v, "Go", "Work on it", true, func(): start(j))
@@ -183,6 +187,10 @@ func give_up(j: Dictionary) -> void:
 
 
 # ---------- choosing a whole PC ----------
+## A cheap PC that fits together. Making it good enough for the money is the player's part.
+func _start_with() -> Dictionary:
+	var all := Parts.samples(); all.sort_custom(func(a, b): return Parts.cost(a) < Parts.cost(b)); return all[0]
+
 func choose(j: Dictionary, pick: Dictionary, checked := false) -> void:
 	var v := Screens._sheet(g); var found := Parts.check(pick) if checked else []; var sum := Parts.cost(pick); var over: bool = sum > j.budget; var bad := found.any(func(q): return q[1])
 	_text(v, 60, 700, PALE, "A PC for %s" % j.who)
