@@ -10,7 +10,7 @@ const WARN := Color("ffcf7a")
 
 static func _sheet(g) -> VBoxContainer:
 	g.close_page()
-	var back := Panel.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Color("0b1518"); back.add_theme_stylebox_override("panel", sb); back.set_anchors_preset(Control.PRESET_FULL_RECT); g.root_ui.add_child(back); g.page = back
+	var back := Panel.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Color("0b1518"); back.add_theme_stylebox_override("panel", sb); back.set_anchors_preset(Control.PRESET_FULL_RECT); g.root_ui.add_child(back); g.page = back; g.see(false)
 	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 60; v.offset_right = -60; v.offset_top = 130; v.offset_bottom = -90; v.add_theme_constant_override("separation", 22); back.add_child(v)
 	return v
 
@@ -20,21 +20,22 @@ static func _scroll(v: VBoxContainer) -> VBoxContainer:
 	var inside := VBoxContainer.new(); inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL; inside.add_theme_constant_override("separation", 14); s.add_child(inside); return inside
 
 
-## A row you can tap: small word, name, details. Lets a drag through so the list still scrolls.
-static func _row(g, into: Control, id: String, small: String, name: String, more: String, note: String, note_color: Color, strong: bool, does: Callable) -> void:
-	var p := PanelContainer.new(); var sb: StyleBoxFlat = g._flat(Color("18272c") if not strong else Color("20383f"), 22); sb.content_margin_left = 32; sb.content_margin_right = 32; sb.content_margin_top = 18; sb.content_margin_bottom = 18
+static func _label_in(g, into: Control, size: int, weight: int, color: Color, words: String) -> Label:
+	var l: Label = g._label(into, size, weight, color); l.text = words; return l
+
+
+## A box in a list that you can tap. Lets a drag through so the list still scrolls. Returns the column inside it.
+static func _card(g, into: Control, id: String, strong: bool, does: Callable) -> VBoxContainer:
+	var p := PanelContainer.new(); var sb: StyleBoxFlat = g._flat(Color("18272c") if not strong else Color("20383f"), 22); sb.content_margin_left = 28; sb.content_margin_right = 32; sb.content_margin_top = 16; sb.content_margin_bottom = 16
 	if strong: sb.border_color = Color("ff7a4f"); sb.set_border_width_all(4)
 	p.add_theme_stylebox_override("panel", sb); p.mouse_filter = Control.MOUSE_FILTER_PASS; p.name = id; into.add_child(p)
-	var v := VBoxContainer.new(); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_theme_constant_override("separation", 4); p.add_child(v)
-	if small != "": g._label(v, 32, 600, GREY).text = small
-	g._label(v, 44, 700, PALE).text = name
-	if more != "": g._label(v, 33, 500, Color("b9c7cc")).text = more
-	if note != "": g._label(v, 34, 600, note_color).text = note
+	var v := VBoxContainer.new(); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_theme_constant_override("separation", 8); p.add_child(v)
 	p.set_meta("tap", does); var from := [Vector2.INF]
 	p.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed: from[0] = e.global_position
 			elif from[0].distance_to(e.global_position) < 28: g.sfx.play("click", 12, 0.4); does.call())
+	return v
 
 
 static func _button(g, into: Control, id: String, words: String, strong: bool, does: Callable) -> Button:
@@ -45,26 +46,30 @@ static func _button(g, into: Control, id: String, words: String, strong: bool, d
 	b.pressed.connect(does); into.add_child(b); return b
 
 
-## The list of seven parts. What doesn't fit is only said once you ask, as in a shop that lets you buy anything.
+## The list of parts in a PC. What doesn't fit is only said once you ask, as in a shop that lets you buy anything.
 static func shop(g, pick: Dictionary, checked := false) -> void:
 	var v := _sheet(g); var found := Parts.check(pick) if checked else []; var bad := found.any(func(q): return q[1])
-	g._label(v, 64, 700, PALE).text = "Choose your parts"
-	g._label(v, 38, 500, Color("b9c7cc")).text = "Read what’s on each box, then check that it all fits together." if not checked else "Something doesn’t fit. Change it and check again." if bad else "It all fits."
+	_label_in(g, v, 64, 700, PALE, "Choose your parts")
+	_label_in(g, v, 38, 500, Color("b9c7cc"), "Read what’s on each box, then check that it all fits together." if not checked else "Something doesn’t fit. Change it and check again." if bad else "It all fits.")
 	var list := _scroll(v)
 	for r in Parts.ROLES:
-		var mine := found.filter(func(q): return q[0] == r); var words := "\n".join(PackedStringArray(mine.map(func(q): return q[2]))); var worst := mine.any(func(q): return q[1])
-		_row(g, list, r, Parts.TITLES[r], Models.brand(pick[r]), Parts.spec(r, pick[r]), words, BAD if worst else WARN, false, func(): options(g, pick, r))
-	if checked and not bad: _button(g, v, "Go", "Build this PC", true, func(): g.close_page(); g.begin_with(pick))
+		var mine := found.filter(func(q): return q[0] == r); var worst := mine.any(func(q): return q[1])
+		var body := _card(g, list, r, false, func(): options(g, pick, r)); var n := Parts.fans_in(pick) if r == "fan" else 1
+		var top := Catalog.head(g, body, r, pick[r], Parts.TITLES[r] + ("  ·  %d of them" % n if n > 1 else ""), Catalog.money(Parts.price(r, pick[r]) * n))
+		if not mine.is_empty(): _label_in(g, top, 34, 600, BAD if worst else WARN, "\n".join(PackedStringArray(mine.map(func(q): return q[2]))))
+	Catalog.line(g, v, "All together", Catalog.money(Parts.price(pick)))
+	if checked and not bad:
+		var o := Perf.of(pick); Catalog.line(g, v, "Benchmark", "%s points, about %d fps" % [Parts._dots(o.score), o.fps], BLUE)
+		_button(g, v, "Go", "Build this PC", true, func(): g.close_page(); g.begin_with(pick))
 	else: _button(g, v, "Go", "Check that it fits", true, func(): shop(g, pick, true))
 	_button(g, v, "Back", "Back", false, func(): g.close_page(); g.buttons())
 
 
 static func options(g, pick: Dictionary, role: String) -> void:
-	var v := _sheet(g); g._label(v, 64, 700, PALE).text = Parts.TITLES[role]
-	var list := _scroll(v)
-	for id in Parts.LIST[role]:
-		_row(g, list, id, "", Models.brand(id), Parts.spec(role, id), "", GREY, id == pick[role], func(): var q := pick.duplicate(); q[role] = id; shop(g, q))
-	_button(g, v, "Back", "Back", false, func(): shop(g, pick))
+	Catalog.open(g, role, pick[role], func(id: String):
+		var q := pick.duplicate()
+		if id != "": q[role] = id
+		shop(g, q), {"pick": pick})
 
 
 ## What is still wrong with the finished PC and, after practice, everything that went wrong on the way.

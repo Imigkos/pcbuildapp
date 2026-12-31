@@ -196,7 +196,7 @@ static func spec(role: String, id: String) -> String:
 		"cooler": return ("%d mm radiator" % q.rad if q.has("rad") else "%d mm tall" % q.mm) + "  ·  handles about %d W" % q.keep
 		"gpu": return "%d GB  ·  %d mm long  ·  %d W" % [q.vram, q.mm[0], q.watts]
 		"psu": return "%d W  ·  %s  ·  %s" % [q.w, q.eff, "loose cables" if q.modular else "fixed cables"]
-		"case": return "Boards: %s  ·  cards up to %d mm" % [" and ".join(PackedStringArray(q.forms)), q.gpu[0]]
+		"case": return "%s  ·  cards up to %d mm" % [" and ".join(PackedStringArray(q.forms)), q.gpu[0]]
 		"drive": return "%s  ·  reads %d MB/s" % [_room(q.tb), q.mbs]
 		"fan": return "120 mm  ·  %d dB%s" % [q.db, "  ·  lights" if q.lit else ""]
 	return q.note
