@@ -14,6 +14,7 @@ static func of(pick: Dictionary, made := {}, broken := {}) -> Dictionary:
 	var fans := _fans(pick, made, broken); var air: float = fans[0]
 	var gpu_w: float = gpu.get("watts", 0); var cpu_w: float = cpu.get("peak", 65)
 	o.case_c = 24.0 + (gpu_w * 0.6 + cpu_w * 0.4) * 0.045 / air
+	if broken.get("fan") == "worn": o.case_c += 2.0 # the back fan stands still, right where the warm air should leave, however many others there are
 	var keep: float = q.cooler.get("keep", 100); var hold := 1.0
 	if made.get("cpufan") is String or broken.get("cooler") == "worn": hold *= 0.34
 	if made.has("film"): hold *= 0.22
