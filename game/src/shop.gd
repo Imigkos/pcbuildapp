@@ -148,7 +148,7 @@ func _wish(j: Dictionary) -> void:
 		if better.is_empty(): j.pick = any_pc(); continue
 		better.sort(); var goal: Array = better[randi() % mini(better.size(), 3)]
 		j.need = {"score": int(goal[1] * 0.97 / 100.0) * 100}; j.budget = _up(goal[0] * randf_range(1.05, 1.25)); j.fee = [50, 60, 65].pick_random()
-		j.say = ["My games stutter. I want %d points in the benchmark, like my brother.", "It was quick once. Can you get it to %d points?", "I don’t want a new PC, only a faster one. %d points would do."].pick_random() % j.need.score
+		j.say = ["My games stutter. I want %s points in the benchmark, like my brother.", "It was quick once. Can you get it to %s points?", "I don’t want a new PC, only a faster one. %s points would do."].pick_random() % Parts._dots(j.need.score)
 		return
 	j.kind = "repair"; _wreck(j) # nothing faster in the list fits any of them
 
@@ -156,7 +156,7 @@ func _wish(j: Dictionary) -> void:
 func _order(j: Dictionary) -> void:
 	var p := Perf.of(j.pick); j.need = {"score": int(p.score * 0.92 / 100.0) * 100}; j.budget = _up(Parts.cost(j.pick) * randf_range(1.06, 1.2), 50); j.fee = [120, 130, 150].pick_random()
 	if randf() < 0.35: j.need.noise = ceilf(p.noise + 1.5)
-	j.say = ["A new PC for games, please. %d points or more in the benchmark.", "I saved up all year. It should reach %d points.", "I’ve never owned a real PC. My friends say %d points is good."].pick_random() % j.need.score
+	j.say = ["A new PC for games, please. %s points or more in the benchmark.", "I saved up all year. It should reach %s points.", "I’ve never owned a real PC. My friends say %s points is good."].pick_random() % Parts._dots(j.need.score)
 	if j.need.has("noise"): j.say += " And it sits next to my bed, so no more than %d dB." % j.need.noise
 	j.pick = Parts.READY.duplicate(); j.step = 0
 
@@ -205,10 +205,10 @@ func judge(j: Dictionary, left_wrong: Array) -> Dictionary:
 	if j.kind == "repair" and left_wrong.is_empty():
 		o.lines.append("It works again.")
 		var before := score(j.was); var now: int = p.score
-		if now < before * 0.85: bad.call(1, "It’s slower than it was: %d points instead of %d." % [now, before])
+		if now < before * 0.85: bad.call(1, "It’s slower than it was: %s points instead of %s." % [Parts._dots(now), Parts._dots(before)])
 	elif left_wrong.is_empty():
-		if p.score < j.need.score: bad.call(2 if p.score < j.need.score * 0.85 else 1, "It reaches %d points. %d were asked for." % [p.score, j.need.score])
-		else: o.lines.append("It reaches %d points, as asked." % p.score)
+		if p.score < j.need.score: bad.call(2 if p.score < j.need.score * 0.85 else 1, "It reaches %s points. %s were asked for." % [Parts._dots(p.score), Parts._dots(j.need.score)])
+		else: o.lines.append("It reaches %s points, as asked." % Parts._dots(p.score))
 		if j.need.has("noise"):
 			if p.noise > j.need.noise: bad.call(1, "It’s too loud for a bedroom: %d dB instead of %d." % [roundi(p.noise), j.need.noise])
 			else: o.lines.append("It’s quiet enough to sleep next to.")
@@ -216,7 +216,7 @@ func judge(j: Dictionary, left_wrong: Array) -> Dictionary:
 	elif left_wrong.is_empty() and p.slowed and not (j.kind != "build" and Perf.of(j.was).slowed): bad.call(1, "It gets so hot that it slows itself down.")
 	# parts that weren't needed go on your shelf, and the client doesn't pay for them
 	var extra: Array = j.bought.filter(func(q): return not q.needed and q.eur > 0)
-	for q in extra: o.back += q.eur - q.you; o.lines.append("%s wasn’t the problem. You pay for it yourself and keep the old one as a spare." % ("The paste" if q.role == "paste" else "The old " + Parts.TITLES.get(q.role, "part").to_lower()))
+	for q in extra: o.back += q.eur - q.you; o.lines.append("%s wasn’t the problem. You pay for it yourself and keep the old one as a spare." % ("The paste" if q.role == "paste" else "The old " + Workshop._low(q.role)))
 	if not extra.is_empty(): o.stars -= 1
 	o.stars = clampi(o.stars, 1, 5)
 	o.pay = 0 if not left_wrong.is_empty() or p.stop != "" else roundi(j.fee * [0, 0.4, 0.6, 0.8, 1.0, 1.0][o.stars])

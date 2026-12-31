@@ -279,7 +279,7 @@ func _enter(i: int) -> void:
 	var s: Dictionary = build.steps[i]
 	if s.start.is_valid(): s.start.call()
 	title.text = s.title; tip.text = s.tip; tip.visible = true
-	count.text = "Step %d of %d" % [i + 1, build.steps.size()]
+	count.text = "Step %d of %d" % [i + 1, build.steps.size()] if route.is_empty() else "%d more steps" % route.size()
 	if practice: tip.visible = false
 	create_tween().tween_property(line, "size:x", view_size.x * (i + 1.0) / build.steps.size(), 0.5)
 	if practice: _ask_next(i)
