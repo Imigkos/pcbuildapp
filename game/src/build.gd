@@ -285,7 +285,7 @@ func setup(game: Node3D) -> void:
 		turn(vs, "The card is %s slots thick. Undo the top %s screws." % [words, words], {"loosen": true}),
 		take("covers", "Pull the %s covers out." % words, Vector3(0, 0, 12))])
 	st.call("Fit the graphics card", "Push until the slot’s latch clicks. The ports face the back.", view(Vector3(2, 16, 0), 0.34, 0.26, 132), [
-		place("gpu", "Drag the card onto the long steel slot, then let go.", move(M.GPU_AT.x, M.GPU_AT.y, M.GPU_AT.z), Vector3(0, 0, 15.5), {"pose": Basis.from_euler(Vector3(0.45, 0.25, -0.04)), "aside": Vector2(0.50, 0.53)}),
+		place("gpu", "Drag the card onto the long steel slot, then let go.", move(M.GPU_AT.x, M.GPU_AT.y, M.GPU_AT.z), Vector3(0, 0, 15.5), {"pose": Basis.from_euler(Vector3(0.45, 0.25, -0.04)), "aside": Vector2(0.50, 0.53 - (M.SHROUD - 4.0) * 0.007)}),
 		_fill(turn(gs, "Fasten its bracket with two screws.", {}), {"view": view(Vector3(-16, 15, 3), 0.55, 0.2, 60)}, {})])
 	st.call("Give the card power", "Leave no gap at the plug, and keep the first 35 mm of the cable straight." if new_plug else "Eight pins. Push until the latch clicks over the edge.", view(Vector3(3, 13, 8), 0.52, 0.24, 78), [
 		plug("gpu", "Drag the plug to the socket on the card’s long side.", move(M.GPU_AT.x + M.gpu_socket().x, M.GPU_AT.y + M.gpu_socket().y, M.GPU_AT.z + M.gpu_socket().z), {"clip": "snap", "aside": Vector2(0.64, 0.46)})], func(): g.lay_solids(true))
