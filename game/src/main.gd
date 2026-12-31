@@ -215,7 +215,7 @@ func _shell() -> void:
 	var pb := Models.power_button(); pb.position = Vector3(Models.X1 - 2.4, Models.Y1 + 0.1, 8.2); pc.add_child(pb)
 	driver = Models.screwdriver(); driver.visible = false; add_child(driver)
 	build = Build.new(); build.setup(self); _merged = {}
-	var kept_made := faults.made; faults = Faults.new(); faults.made = kept_made; faults.setup(self)
+	var kept_made := faults.made; var kept_broken := faults.broken; faults = Faults.new(); faults.made = kept_made; faults.broken = kept_broken; faults.setup(self)
 
 
 ## Screws that are in for good become one shape per group, which saves the phone a lot of small jobs.
@@ -296,6 +296,15 @@ func refuse(t: String) -> void:
 
 ## Something changed place, so the shadow picture has to be taken again.
 func moved() -> void: shadow_for = 4
+
+## Full pages cover the 3D picture, so it doesn't have to be drawn.
+func see(on: bool) -> void: get_viewport().disable_3d = not on
+
+## A new part for one role. Free outside a job. done gets the part's id, or "" when the player backs out.
+func buy(role: String, done: Callable) -> void: done.call(Parts.pick[role])
+
+## The monitor reports every benchmark here.
+func tested(_result: Dictionary) -> void: pass
 
 ## A ring that bursts where something clicked in.
 func burst(at: Vector3, big := 1.0) -> void: hints.pops.append([cam.unproject_position(at), 0.0, big])
